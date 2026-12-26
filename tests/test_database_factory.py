@@ -86,7 +86,7 @@ def test_get_all_databases_sqlite(tmp_path, monkeypatch):
     db = Database(str(data_dir / "waze_europe.db"))
     db.close()
 
-    monkeypatch.setattr("utils._PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr("database_factory._PROJECT_ROOT", str(tmp_path))
     config = {"database_type": "sqlite", "database_path": str(data_dir / "waze_madrid.db")}
     dbs = get_all_databases(config)
     regions = [r for r, _ in dbs]
