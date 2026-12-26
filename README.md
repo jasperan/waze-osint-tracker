@@ -6,11 +6,13 @@
 
 A worldwide data collection tool for Waze traffic events. Demonstrates location privacy risks in crowdsourced traffic applications.
 
-![Web UI Main View](img/ui-redesign-main.png)
+![Web UI Main View](img/web-dashboard-live.png)
 
-![Web UI Filters](img/ui-redesign-filters.png)
+![User Intelligence Workbench](img/web-intel-dashboard.png)
 
-![Web UI Subtypes](img/ui-redesign-subtypes.png)
+![Subject Investigation Drawer](img/web-risk-drawer.png)
+
+> Screenshots were captured with the deterministic demo dataset (`waze demo`).
 
 ## What It Does
 
@@ -37,7 +39,7 @@ Captures Waze traffic reports (police, jams, hazards, accidents, road closures) 
 > Or install manually:
 > ```bash
 > git clone https://github.com/jasperan/waze-osint-tracker.git
-> cd waze-madrid-logger
+> cd waze-osint-tracker
 > # See below for setup instructions
 > ```
 > </details>
@@ -69,6 +71,25 @@ uv run waze start -b
 ```
 
 That's it. The web UI shows a live map with events streaming in from around the world.
+
+### Try it offline: `waze demo`
+
+The Waze live-map API rate-limits and sometimes blocks datacenter IPs. `waze demo` seeds a reproducible, realistic dataset (same `--seed` and date ⇒ identical events) — 27 cities on 5 continents, ~14 days of commuters, night-owl reporters, travellers and carpooling pairs — and launches the dashboard:
+
+```bash
+# Seed demo data and open http://localhost:5000
+uv run waze demo --auto-port
+
+# Just seed the databases (no web server)
+uv run waze demo --no-web --days 14 --seed 1337
+
+# Remove the demo databases when you are done
+uv run waze demo --clear
+```
+
+The dashboard shows a `DEMO DATA` badge whenever the active dataset is synthetic. If `data/` already holds collected events, `waze demo` refuses to overwrite them unless you pass `--force`.
+
+Both `waze web` and `waze demo` bind to `127.0.0.1` by default. The dashboard has no authentication and displays tracked usernames and coordinates, so pass `--host 0.0.0.0` only when you intentionally want LAN access.
 
 If `:5000` is already in use on your machine, use the auto-port mode:
 
@@ -201,16 +222,21 @@ waze dossier <username> --output report.html
 
 | Endpoint | Description |
 |----------|-------------|
-| `GET /api/social-graph?limit=200` | Full social network (nodes + edges + communities) |
+| `GET /api/social-graph?limit=5000` | Full social network (nodes + edges + communities) |
 | `GET /api/social-graph/<user>` | Ego network for a specific user |
 | `GET /api/encounters/schedule?day=0&hour=8` | Encounter predictions by day/hour |
-| `GET /api/anomalies?limit=100` | Recent anomaly alerts with scores |
+| `GET /api/anomalies?limit=100` | Anomaly alerts (live feed, or on-demand scan of stored events) |
+| `GET /api/privacy-score/<user>` | Full privacy score breakdown for one user |
+| `GET /api/privacy-score/leaderboard?limit=20` | Highest-exposure users (computed on demand if needed) |
+| `GET /api/fingerprint/<user>` | 168-bin weekly activity fingerprint |
+| `GET /api/status` | Collector status, demo flag and per-region counts |
 | `GET /api/report/<user>` | Full OSINT dossier (HTML or JSON) |
 
 ## Additional Commands
 
 ```bash
 waze --help      # See all available commands
+waze demo        # Seed synthetic demo data and open the dashboard
 waze doctor      # Diagnose config, ports, fallback mode, and API reachability
 waze briefing    # Generate a cross-region intelligence summary
 waze dossier     # Generate OSINT dossier for a user
@@ -261,7 +287,7 @@ Here's what the raw collected data looks like - real events captured from the Wa
 
 | Username | Type | Coordinates | Timestamp | Region |
 |----------|------|-------------|-----------|--------|
-| `user_a]1b2c3d4` | POLICE | 40.4168, -3.7038 | 2026-01-24 14:32:15 | Europe |
+| `user_a1b2c3d4` | POLICE | 40.4168, -3.7038 | 2026-01-24 14:32:15 | Europe |
 | `driver_x7y8z9` | HAZARD | 48.8566, 2.3522 | 2026-01-24 14:31:02 | Europe |
 | `waze_usr_123` | JAM | 34.0522, -118.2437 | 2026-01-24 06:28:44 | Americas |
 | `report_456` | ACCIDENT | -33.8688, 151.2093 | 2026-01-25 01:15:33 | Oceania |
@@ -285,22 +311,18 @@ CHIT_CHAT        885   (0.2%)  - Community messages
 The `/api/events` endpoint returns data like this:
 
 ```json
-{
-  "events": [
-    {
-      "id": "eu_12345",
-      "username": "driver_abc123",
-      "latitude": 52.3676,
-      "longitude": 4.9041,
-      "timestamp": "2026-01-24T10:30:00+00:00",
-      "report_type": "POLICE",
-      "subtype": "POLICE_VISIBLE",
-      "region": "europe",
-      "grid_cell": "amsterdam"
-    }
-  ],
-  "total": 1
-}
+[
+  {
+    "id": "europe_12345",
+    "username": "driver_abc123",
+    "latitude": 52.3676,
+    "longitude": 4.9041,
+    "timestamp": "2026-01-24T10:30:00+00:00",
+    "type": "POLICE",
+    "subtype": "POLICE_HIDING",
+    "region": "europe"
+  }
+]
 ```
 
 ### Coverage Statistics
@@ -350,8 +372,14 @@ The dashboard uses a **Dark Map Intelligence** aesthetic with amber/gold accents
 #### Live Collection (Anomaly Feed + Map)
 ![Live Dashboard](img/web-dashboard-live.png)
 
-#### User Intelligence (Social Graph + Encounters)
+#### User Intelligence (Social Graph + Encounter Predictions)
 ![Intel Dashboard](img/web-intel-dashboard.png)
+
+#### Traffic Analytics (Type Breakdown + Detail Map)
+![Analytics Dashboard](img/web-analytics.png)
+
+#### Subject Investigation Drawer
+![Subject Drawer](img/web-risk-drawer.png)
 
 #### OSINT Dossier Report
 ![Dossier](img/web-dossier-report.png)
@@ -381,4 +409,4 @@ The dashboard uses a **Dark Map Intelligence** aesthetic with amber/gold accents
 5. **User List** - Scrollable list of tracked Waze users
 6. **Time Filter** - Date range selector for historical data
 
-> **Note**: Screenshots are stored in `assets/screenshots/`. Start the Flask server (`waze web`) to capture live screenshots.
+> **Note**: Screenshots are stored in `img/`. Run `waze demo --auto-port` to reproduce the dataset shown, then capture them from the live dashboard.

@@ -196,8 +196,8 @@ WIDGET_CONTENT['collector'] = () => `
   <div id="collector-status">
     <div class="collector-regions" id="collector-regions"></div>
     <div class="collector-summary" style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px">
-      <div class="stat-row"><span class="stat-label">Events/min</span><span class="stat-value" id="coll-rate">--</span></div>
-      <div class="stat-row"><span class="stat-label">Last Scan</span><span class="stat-value" id="coll-last">--</span></div>
+      <div class="stat-row"><span class="stat-label">Total events</span><span class="stat-value" id="coll-rate">--</span></div>
+      <div class="stat-row"><span class="stat-label">Last scan</span><span class="stat-value" id="coll-last">--</span></div>
     </div>
   </div>
 `;
@@ -213,10 +213,10 @@ WIDGET_CONTENT['type-breakdown'] = () => `
 
 WIDGET_CONTENT['privacy'] = () => '<div class="privacy-list" id="privacy-list">Loading risk scores...</div>';
 
-WIDGET_CONTENT['social-graph'] = () => '<div id="social-graph-container" style="width:100%;height:100%;min-height:300px;position:relative"></div>';
+WIDGET_CONTENT['social-graph'] = () => '<div id="social-graph-container" style="width:100%;height:100%;min-height:240px;position:relative"></div>';
 
 WIDGET_CONTENT['encounter-map'] = () => `
-  <div id="encounter-controls" style="display:flex;gap:8px;padding:4px 8px;font-size:0.7rem;align-items:center">
+  <div id="encounter-controls" style="display:flex;gap:8px;padding:4px 0;font-size:0.7rem;align-items:center;flex-wrap:wrap">
     <label style="color:var(--text-secondary)">Day:</label>
     <select id="encounter-day" style="background:var(--bg-deep);color:var(--text-primary);border:1px solid var(--border);border-radius:4px;padding:2px 4px;font-size:0.7rem">
       <option value="">All</option>
@@ -228,7 +228,8 @@ WIDGET_CONTENT['encounter-map'] = () => `
     <span id="encounter-hour-label" style="color:var(--text-muted);min-width:30px">All</span>
     <label style="color:var(--text-secondary);margin-left:auto"><input type="checkbox" id="encounter-layer-toggle" checked> Show</label>
   </div>
-  <div id="encounter-info" style="padding:4px 8px;font-size:0.7rem;color:var(--text-secondary)">Loading encounter data...</div>
+  <div id="encounter-info" style="padding:2px 0 6px;font-size:0.7rem;color:var(--text-secondary)">Loading encounter data...</div>
+  <div id="encounter-list" class="encounter-list"></div>
 `;
 
 WIDGET_CONTENT['anomaly-feed'] = () => `
@@ -246,12 +247,12 @@ const DECK_PRESETS = {
         name: 'Live Collection',
         icon: '\u25C9',
         widgets: [
-            { id: 'stats', title: 'Statistics', x: 0, y: 0, w: 3, h: 5 },
-            { id: 'feed', title: 'Live Feed', x: 0, y: 5, w: 3, h: 8 },
-            { id: 'display', title: 'Display', x: 9, y: 0, w: 3, h: 4 },
-            { id: 'collector', title: 'Collector Status', x: 9, y: 4, w: 3, h: 5 },
-            { id: 'alerts', title: 'System Alerts', x: 9, y: 9, w: 3, h: 4 },
-            { id: 'anomaly-feed', title: 'Anomaly Feed', x: 3, y: 0, w: 6, h: 6 },
+            { id: 'stats', title: 'Statistics', x: 0, y: 0, w: 3, h: 6 },
+            { id: 'feed', title: 'Live Feed', x: 0, y: 6, w: 3, h: 16 },
+            { id: 'display', title: 'Display', x: 9, y: 0, w: 3, h: 6 },
+            { id: 'collector', title: 'Collector Status', x: 9, y: 6, w: 3, h: 7 },
+            { id: 'alerts', title: 'System Alerts', x: 9, y: 13, w: 3, h: 9 },
+            { id: 'anomaly-feed', title: 'Anomaly Feed', x: 3, y: 0, w: 6, h: 8 },
         ],
         layers: ['heatmap'],
         mapView: { center: [45, 10], zoom: 4 },
@@ -260,16 +261,16 @@ const DECK_PRESETS = {
         name: 'User Intelligence',
         icon: '\u25C8',
         widgets: [
-            { id: 'filters', title: 'Filters', x: 0, y: 0, w: 3, h: 6 },
-            { id: 'intel-panel', title: 'Intelligence', x: 0, y: 6, w: 3, h: 7,
+            { id: 'filters', title: 'Filters', x: 0, y: 0, w: 3, h: 13 },
+            { id: 'intel-panel', title: 'Intelligence', x: 0, y: 13, w: 3, h: 9,
               tabs: [
                 { id: 'live', label: 'LIVE', contentId: 'feed' },
                 { id: 'users', label: 'TOP USERS', contentId: 'leaderboard' },
               ]
             },
-            { id: 'display', title: 'Display', x: 9, y: 0, w: 3, h: 4 },
-            { id: 'social-graph', title: 'Social Network', x: 3, y: 0, w: 6, h: 7 },
-            { id: 'encounter-map', title: 'Encounter Predictions', x: 9, y: 4, w: 3, h: 5 },
+            { id: 'display', title: 'Display', x: 9, y: 0, w: 3, h: 6 },
+            { id: 'social-graph', title: 'Social Network', x: 3, y: 0, w: 6, h: 13 },
+            { id: 'encounter-map', title: 'Encounter Predictions', x: 3, y: 13, w: 6, h: 9 },
         ],
         layers: ['markers'],
         mapView: { center: [45, 10], zoom: 4 },
@@ -278,11 +279,11 @@ const DECK_PRESETS = {
         name: 'Traffic Analytics',
         icon: '\u25A3',
         widgets: [
-            { id: 'stats', title: 'Statistics', x: 0, y: 0, w: 4, h: 5 },
-            { id: 'filters', title: 'Filters', x: 8, y: 0, w: 4, h: 5 },
-            { id: 'type-breakdown', title: 'Event Types', x: 0, y: 5, w: 4, h: 6 },
-            { id: 'feed', title: 'Live Feed', x: 8, y: 5, w: 4, h: 6 },
-            { id: 'detail-map', title: 'Detail Map', x: 8, y: 11, w: 4, h: 6 },
+            { id: 'stats', title: 'Statistics', x: 0, y: 0, w: 4, h: 6 },
+            { id: 'filters', title: 'Filters', x: 8, y: 0, w: 4, h: 14 },
+            { id: 'type-breakdown', title: 'Event Types', x: 0, y: 6, w: 4, h: 8 },
+            { id: 'detail-map', title: 'Detail Map', x: 0, y: 14, w: 4, h: 8 },
+            { id: 'feed', title: 'Live Feed', x: 8, y: 14, w: 4, h: 8 },
         ],
         layers: ['heatmap', 'markers'],
         mapView: { center: [30, 0], zoom: 3 },
@@ -291,9 +292,11 @@ const DECK_PRESETS = {
         name: 'Privacy Risk',
         icon: '\u25B2',
         widgets: [
-            { id: 'privacy', title: 'Privacy Risks', x: 0, y: 0, w: 3, h: 8 },
-            { id: 'stats', title: 'Statistics', x: 0, y: 8, w: 3, h: 5 },
-            { id: 'feed', title: 'Live Feed', x: 9, y: 0, w: 3, h: 6 },
+            { id: 'privacy', title: 'Privacy Risks', x: 0, y: 0, w: 3, h: 12 },
+            { id: 'stats', title: 'Statistics', x: 0, y: 12, w: 3, h: 8 },
+            { id: 'anomaly-feed', title: 'Anomaly Feed', x: 3, y: 0, w: 6, h: 10 },
+            { id: 'feed', title: 'Live Feed', x: 9, y: 0, w: 3, h: 10 },
+            { id: 'alerts', title: 'System Alerts', x: 9, y: 10, w: 3, h: 10 },
         ],
         layers: ['markers'],
         mapView: { center: [45, 10], zoom: 4 },
@@ -343,36 +346,21 @@ function switchDeck(deckKey) {
         }
     });
 
-    // Set map layers via layer bar if available
-    if (typeof setMapLayers === 'function') {
-      setMapLayers(deck.layers || []);
-    } else {
-      const showHeatmap = deck.layers.includes('heatmap');
-      const showMarkers = deck.layers.includes('markers');
-
-      const heatmapCheckbox = document.getElementById('show-heatmap');
-      const markersCheckbox = document.getElementById('show-markers');
-      if (heatmapCheckbox) heatmapCheckbox.checked = showHeatmap;
-      if (markersCheckbox) markersCheckbox.checked = showMarkers;
-
-      if (showHeatmap) loadHeatmap();
-      else if (heatLayer) { map.removeLayer(heatLayer); }
-
-      if (showMarkers) loadMarkers();
-      else { markersLayer.clearLayers(); }
-    }
+    // Set map layers via the layer bar
+    setMapLayers(deck.layers || []);
 
     // Animate map view
     if (deck.mapView) {
         map.flyTo(deck.mapView.center, deck.mapView.zoom, { duration: 1.5 });
     }
 
-    // Reload data
+    // Reload data for the new widgets
     loadStats();
+    loadSparklines();
     loadLeaderboard();
     if (typeof loadTypes === 'function') loadTypes();
-
-    // Load data for new widgets
+    if (deck.widgets.some(w => w.id === 'feed' || w.id === 'intel-panel')) loadRecentActivity();
+    setConnectionStatus(connectionState);
     if (deck.widgets.some(w => w.id === 'collector')) loadCollectorStatus();
     if (deck.widgets.some(w => w.id === 'alerts')) loadAlerts();
     if (deck.widgets.some(w => w.id === 'type-breakdown')) loadTypeBreakdown();
@@ -427,11 +415,24 @@ function closeWidget(id) {
 const map = L.map('map', { zoomControl: false }).setView([45, 10], 4);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '',
-    maxZoom: 19,
-    opacity: 0.8
-}).addTo(map);
+// Keyless dark basemap: Esri World Dark Gray Canvas + reference labels.
+const BASEMAP_BASE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const BASEMAP_LABEL_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+
+function addDarkBasemap(targetMap, options) {
+    L.tileLayer(BASEMAP_BASE_URL, Object.assign({
+        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+        maxZoom: 16,
+        opacity: 0.95,
+    }, options || {})).addTo(targetMap);
+    L.tileLayer(BASEMAP_LABEL_URL, {
+        maxZoom: 16,
+        opacity: 0.25,
+        pane: 'shadowPane',
+    }).addTo(targetMap);
+}
+
+addDarkBasemap(map);
 
 // Layers
 let heatLayer = null;
@@ -486,30 +487,58 @@ let lastTeleportTime = 0;
 const TELEPORT_INTERVAL = 10000;
 let pendingTeleport = null;
 
-// Sound notification
-const notificationSound = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU' + 'tvT18'.repeat(100));
+// Sound notification (short WebAudio chime, no external asset)
+let audioCtx = null;
 
 function playNotificationSound() {
     const soundEnabled = document.getElementById('sound-enabled');
-    if (soundEnabled && soundEnabled.checked) {
-        notificationSound.volume = 0.3;
-        notificationSound.play().catch(() => {});
-    }
+    if (!soundEnabled || !soundEnabled.checked) return;
+    try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        [880, 1320].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, now + i * 0.09);
+            gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.09 + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.18);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(now + i * 0.09);
+            osc.stop(now + i * 0.09 + 0.2);
+        });
+    } catch (err) { /* audio unavailable */ }
 }
 
 // === Data Loading Functions ===
+
+function formatDateRange(firstIso, lastIso) {
+    if (!firstIso || !lastIso) return '--';
+    const first = new Date(firstIso);
+    const last = new Date(lastIso);
+    if (isNaN(first) || isNaN(last)) return '--';
+    const opts = { month: 'short', day: 'numeric' };
+    const sameYear = first.getFullYear() === last.getFullYear();
+    const firstStr = first.toLocaleDateString(undefined, sameYear ? opts : Object.assign({ year: 'numeric' }, opts));
+    const lastStr = last.toLocaleDateString(undefined, Object.assign({ year: 'numeric' }, opts));
+    if (firstStr === lastStr) return lastStr;
+    return `${firstStr} – ${lastStr}`;
+}
 
 async function loadStats() {
     try {
         const res = await fetch('/api/stats');
         const stats = await res.json();
-        document.getElementById('stat-total').textContent = stats.total_events.toLocaleString();
-        document.getElementById('stat-users').textContent = stats.unique_users.toLocaleString();
-        if (stats.first_event && stats.last_event) {
-            const first = stats.first_event.substring(0, 7);
-            const last = stats.last_event.substring(0, 7);
-            document.getElementById('stat-time').textContent = first === last ? first : `${first} — ${last}`;
-        }
+        const totalEl = document.getElementById('stat-total');
+        const usersEl = document.getElementById('stat-users');
+        if (!totalEl || !usersEl) return;
+        totalEl.textContent = (stats.total_events || 0).toLocaleString();
+        usersEl.textContent = (stats.unique_users || 0).toLocaleString();
+        const timeEl = document.getElementById('stat-time');
+        if (timeEl) timeEl.textContent = formatDateRange(stats.first_event, stats.last_event);
+        const emptyEl = document.getElementById('empty-state');
+        if (emptyEl) emptyEl.hidden = (stats.total_events || 0) > 0;
     } catch (err) {
         console.error('Failed to load stats:', err);
     }
@@ -561,15 +590,23 @@ async function loadSparklines() {
     const rateCanvas = document.getElementById('spark-rate');
     if (rateCanvas) drawSparkline(rateCanvas, counts, '#3b82f6');
 
-    // Calculate delta (last hour vs previous hour)
+    // Delta: last hour vs previous hour. Suppress noise when both are empty.
     if (counts.length >= 2) {
       const lastHour = counts[counts.length - 1] || 0;
-      const prevHour = counts[counts.length - 2] || 1;
-      const delta = ((lastHour - prevHour) / Math.max(prevHour, 1) * 100).toFixed(1);
+      const prevHour = counts[counts.length - 2] || 0;
       const deltaEl = document.getElementById('delta-total');
       if (deltaEl) {
-        deltaEl.textContent = `${delta > 0 ? '+' : ''}${delta}%`;
-        deltaEl.className = 'stat-delta ' + (delta >= 0 ? 'delta-up' : 'delta-down');
+        if (prevHour === 0 && lastHour === 0) {
+          deltaEl.textContent = '';
+          deltaEl.className = 'stat-delta';
+        } else if (prevHour === 0) {
+          deltaEl.textContent = `+${lastHour}`;
+          deltaEl.className = 'stat-delta delta-up';
+        } else {
+          const delta = ((lastHour - prevHour) / prevHour * 100).toFixed(0);
+          deltaEl.textContent = `${delta > 0 ? '+' : ''}${delta}%`;
+          deltaEl.className = 'stat-delta ' + (delta >= 0 ? 'delta-up' : 'delta-down');
+        }
       }
     }
 
@@ -847,11 +884,11 @@ async function loadHeatmap() {
                 if (data[i][2] > maxIntensity) maxIntensity = data[i][2];
             }
             heatLayer = L.heatLayer(data, {
-                radius: 25,
-                blur: 15,
+                radius: 32,
+                blur: 22,
                 maxZoom: 17,
                 max: maxIntensity || 1,
-                minOpacity: 0.3,
+                minOpacity: 0.35,
                 gradient: {
                     0.0: '#1a1008',
                     0.2: '#3d2608',
@@ -862,8 +899,9 @@ async function loadHeatmap() {
                 }
             });
 
-            if (document.getElementById('show-heatmap').checked) {
+            if (MAP_LAYERS.heatmap.active) {
                 heatLayer.addTo(map);
+                MAP_LAYERS.heatmap.layer = heatLayer;
             }
         }
 
@@ -912,35 +950,33 @@ async function loadMarkers() {
 
             markersLayer.addLayer(marker);
         });
+        if (MAP_LAYERS.markers.active) {
+            if (!map.hasLayer(markersLayer)) markersLayer.addTo(map);
+            MAP_LAYERS.markers.layer = markersLayer;
+        }
     } catch (err) {
         console.error('Failed to load markers:', err);
     }
 }
 
-// Toggle heatmap visibility
+// Toggle heatmap visibility (from the Display widget)
 function toggleHeatmap() {
-    if (document.getElementById('show-heatmap').checked) {
-        if (heatLayer) heatLayer.addTo(map);
-        else loadHeatmap();
-    } else if (heatLayer) {
-        map.removeLayer(heatLayer);
-    }
+    const cb = document.getElementById('show-heatmap');
+    setHeatmapActive(cb ? cb.checked : !MAP_LAYERS.heatmap.active);
 }
 
-// Toggle markers visibility
+// Toggle markers visibility (from the Display widget)
 function toggleMarkers() {
-    if (document.getElementById('show-markers').checked) {
-        loadMarkers();
-    } else {
-        markersLayer.clearLayers();
-    }
+    const cb = document.getElementById('show-markers');
+    setMarkersActive(cb ? cb.checked : !MAP_LAYERS.markers.active);
 }
 
 // === Live Feed & SSE ===
 
-function addFeedItem(data) {
+function addFeedItem(data, opts) {
     const feed = document.getElementById('feed-items');
     if (!feed) return;
+    const backfill = !!(opts && opts.backfill);
 
     if (data.type === 'new_event' && data.event) {
         const e = data.event;
@@ -950,17 +986,27 @@ function addFeedItem(data) {
         const isNew = age < 300000; // <5 min
         const item = document.createElement('div');
         item.className = 'feed-item' + (isNew ? ' feed-item-new' : '');
+        const subtype = e.subtype ? escapeHTML(e.subtype).replace(/_/g, ' ') : eventType;
+        item.title = `${eventType}${e.subtype ? ' / ' + e.subtype : ''} — ${e.timestamp || ''}`;
         item.innerHTML = `
             <span class="feed-badge" style="color:${badge.color};background:${badge.bg};border:1px solid ${badge.color}33">${badge.label}</span>
-            <span class="feed-user">${escapeHTML(e.username) || 'anonymous'}</span>
+            <button class="feed-user feed-user-link" type="button">${escapeHTML(e.username) || 'anonymous'}</button>
             <span class="feed-location">${(e.latitude || 0).toFixed(2)}, ${(e.longitude || 0).toFixed(2)}</span>
             <span class="feed-time">${formatTimeAgo(e.timestamp)}</span>
         `;
+        const userBtn = item.querySelector('.feed-user-link');
+        if (userBtn && e.username) {
+            userBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                openInvestigation(e.username);
+            });
+        }
+        if (subtype && e.subtype) item.dataset.subtype = subtype;
 
         // Auto-follow: teleport to new event location (throttled)
         const color = typeColors[eventType] || badge.color;
         const autoFollow = document.getElementById('auto-follow');
-        if (autoFollow && autoFollow.checked && e.latitude && e.longitude) {
+        if (!backfill && autoFollow && autoFollow.checked && e.latitude && e.longitude) {
             const now = Date.now();
             pendingTeleport = { lat: e.latitude, lng: e.longitude, color: color };
 
@@ -1037,7 +1083,10 @@ function addFeedItem(data) {
     }
 }
 
+let connectionState = 'Connecting...';
+
 function setConnectionStatus(text) {
+    connectionState = text;
     const toolbar = document.getElementById('connection-status');
     const feed = document.getElementById('connection-status-feed');
     if (toolbar) toolbar.textContent = text;
@@ -1083,15 +1132,23 @@ async function loadRecentActivity() {
     try {
         const res = await fetch('/api/recent-activity');
         const events = await res.json();
+        const feed = document.getElementById('feed-items');
+        if (!feed) return;
+        feed.innerHTML = '';
+        if (!events.length) {
+            feed.innerHTML = '<div class="feed-empty">No events yet. Run <code>waze demo</code> or <code>waze start -b</code> to begin collecting.</div>';
+            return;
+        }
 
-        events.slice(0, 10).forEach(e => {
+        // events are newest-first; addFeedItem prepends, so add oldest first.
+        events.slice(0, 12).reverse().forEach(e => {
             addFeedItem({
                 type: 'new_event',
                 event: {
                     ...e,
                     report_type: e.type
                 }
-            });
+            }, { backfill: true });
         });
     } catch (err) {
         console.error('Failed to load recent activity:', err);
@@ -1111,13 +1168,16 @@ async function loadLeaderboard() {
             else if (user.rank === 3) rankClass = 'bronze';
 
             return `
-                <div class="leaderboard-item" onclick="selectUser('${escapeHTML(user.username).replace(/'/g, "\\'")}')">
+                <div class="leaderboard-item clickable-row" data-username="${escapeHTML(user.username)}" title="Open subject profile">
                     <span class="leaderboard-rank ${rankClass}">${user.rank}</span>
                     <span class="leaderboard-username">${escapeHTML(user.username)}</span>
                     <span class="leaderboard-count">${user.count.toLocaleString()}</span>
                 </div>
             `;
         }).join('');
+        container.querySelectorAll('.leaderboard-item[data-username]').forEach(el => {
+            el.addEventListener('click', () => openInvestigation(el.dataset.username));
+        });
     } catch (err) {
         console.error('Failed to load leaderboard:', err);
     }
@@ -1126,13 +1186,13 @@ async function loadLeaderboard() {
 // === Map Layer Toggle Toolbar ===
 
 const MAP_LAYERS = {
-  heatmap:   { name: 'Heatmap',    icon: '\u2593', active: true,  layer: null },
-  markers:   { name: 'Events',     icon: '\u25CF', active: false, layer: null },
-  police:    { name: 'Police',     icon: '\u{1F6A8}', active: false, layer: null },
-  jams:      { name: 'Jams',       icon: '\u{26A0}', active: false, layer: null },
-  hazards:   { name: 'Hazards',    icon: '\u26A0', active: false, layer: null },
-  accidents: { name: 'Accidents',  icon: '\u2622', active: false, layer: null },
-  grid:      { name: 'Grid Cells', icon: '\u25A2', active: false, layer: null },
+  heatmap:   { name: 'Heatmap',    icon: 'HEAT', active: true,  layer: null },
+  markers:   { name: 'Events',     icon: 'ALL',  active: false, layer: null },
+  police:    { name: 'Police',     icon: 'POL',  active: false, layer: null },
+  jams:      { name: 'Jams',       icon: 'JAM',  active: false, layer: null },
+  hazards:   { name: 'Hazards',    icon: 'HAZ',  active: false, layer: null },
+  accidents: { name: 'Accidents',  icon: 'ACC',  active: false, layer: null },
+  grid:      { name: 'Grid Cells', icon: 'GRID', active: false, layer: null },
 };
 
 function initLayerBar() {
@@ -1152,7 +1212,7 @@ function initLayerBar() {
   // 3D Globe toggle
   const globeBtn = document.createElement('button');
   globeBtn.className = 'layer-btn globe-toggle';
-  globeBtn.innerHTML = '\u{1F310}';
+  globeBtn.innerHTML = '3D';
   globeBtn.title = 'Toggle 3D Globe';
   globeBtn.onclick = toggleGlobe;
   bar.appendChild(globeBtn);
@@ -1161,7 +1221,10 @@ function initLayerBar() {
 function toggleMapLayer(key) {
   const cfg = MAP_LAYERS[key];
   if (!cfg) return;
-  cfg.active = !cfg.active;
+  const next = !cfg.active;
+  if (key === 'heatmap') { setHeatmapActive(next); return; }
+  if (key === 'markers') { setMarkersActive(next); return; }
+  cfg.active = next;
   document.querySelector(`.layer-btn[data-layer="${key}"]`)
     ?.classList.toggle('active', cfg.active);
 
@@ -1169,6 +1232,36 @@ function toggleMapLayer(key) {
     loadLayerData(key);
   } else if (cfg.layer) {
     map.removeLayer(cfg.layer);
+    cfg.layer = null;
+  }
+}
+
+function setHeatmapActive(active) {
+  const cfg = MAP_LAYERS.heatmap;
+  cfg.active = active;
+  document.querySelector('.layer-btn[data-layer="heatmap"]')?.classList.toggle('active', active);
+  const cb = document.getElementById('show-heatmap');
+  if (cb) cb.checked = active;
+  if (active) {
+    if (heatLayer) { heatLayer.addTo(map); cfg.layer = heatLayer; }
+    else loadHeatmap();
+  } else {
+    if (heatLayer && map.hasLayer(heatLayer)) map.removeLayer(heatLayer);
+    cfg.layer = null;
+  }
+}
+
+function setMarkersActive(active) {
+  const cfg = MAP_LAYERS.markers;
+  cfg.active = active;
+  document.querySelector('.layer-btn[data-layer="markers"]')?.classList.toggle('active', active);
+  const cb = document.getElementById('show-markers');
+  if (cb) cb.checked = active;
+  if (active) {
+    loadMarkers();
+  } else {
+    markersLayer.clearLayers();
+    if (map.hasLayer(markersLayer)) map.removeLayer(markersLayer);
     cfg.layer = null;
   }
 }
@@ -1243,6 +1336,8 @@ async function loadGridOverlay() {
 function setMapLayers(layers) {
   Object.entries(MAP_LAYERS).forEach(([key, cfg]) => {
     const shouldBeActive = layers.includes(key);
+    if (key === 'heatmap') { setHeatmapActive(shouldBeActive); return; }
+    if (key === 'markers') { setMarkersActive(shouldBeActive); return; }
     if (cfg.active !== shouldBeActive) {
       toggleMapLayer(key);
     }
@@ -1412,19 +1507,35 @@ async function refreshGlobeData() {
 // === Detail Map (Task 11) ===
 
 function initDetailMap() {
-  setTimeout(() => {
+  setTimeout(async () => {
     const container = document.getElementById('detail-map-container');
     if (!container || container._leafletInit) return;
     container._leafletInit = true;
-    const detailMap = L.map(container, { zoomControl: true }).setView([40.4, -3.7], 10);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19, opacity: 0.8
-    }).addTo(detailMap);
+    const detailMap = L.map(container, { zoomControl: true }).setView([40.4168, -3.7038], 11);
+    addDarkBasemap(detailMap, { opacity: 0.9 });
+    detailMap._markers = L.layerGroup().addTo(detailMap);
 
     map.on('click', (e) => {
-      detailMap.setView(e.latlng, 12);
-      loadDetailMarkers(detailMap, e.latlng);
+      detailMap.setView(e.latlng, 13);
     });
+    let detailTimer = null;
+    detailMap.on('moveend', () => {
+      clearTimeout(detailTimer);
+      detailTimer = setTimeout(() => loadDetailMarkers(detailMap, detailMap.getCenter()), 250);
+    });
+
+    // Start on the most active subject's neighbourhood so the panel is useful.
+    try {
+      const lead = await fetch('/api/leaderboard?limit=1').then(r => r.json());
+      if (lead.length) {
+        const profile = await fetch('/api/user/' + encodeURIComponent(lead[0].username)).then(r => r.json());
+        const c = profile.center_location;
+        if (c && c.lat != null && c.lon != null) {
+          detailMap.setView([c.lat, c.lon], 11);
+        }
+        loadDetailMarkers(detailMap, detailMap.getCenter());
+      }
+    } catch (err) { /* keep default view */ }
 
     setTimeout(() => detailMap.invalidateSize(), 200);
   }, 300);
@@ -1432,17 +1543,20 @@ function initDetailMap() {
 
 async function loadDetailMarkers(detailMap, center) {
   try {
-    const res = await fetch('/api/events?limit=200');
+    const bounds = detailMap.getBounds();
+    const bbox = [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()]
+      .map(v => v.toFixed(4)).join(',');
+    const res = await fetch(`/api/events?bbox=${bbox}&limit=500`);
     const events = await res.json();
-    detailMap.eachLayer(l => { if (l instanceof L.CircleMarker) detailMap.removeLayer(l); });
-    const nearby = events.filter(e =>
-      Math.abs(e.latitude - center.lat) < 0.2 && Math.abs(e.longitude - center.lng) < 0.2
-    );
-    nearby.forEach(e => {
+    const group = detailMap._markers || detailMap;
+    if (group.clearLayers) group.clearLayers();
+    events.forEach(e => {
       const badge = TYPE_BADGES[e.type] || { color: '#64748b' };
-      L.circleMarker([e.latitude, e.longitude], {
-        radius: 6, fillColor: badge.color, color: '#fff', weight: 1, fillOpacity: 0.9,
-      }).bindPopup(`<b>${escapeHTML(e.type)}</b><br>${escapeHTML(e.username)}`).addTo(detailMap);
+      const marker = L.circleMarker([e.latitude, e.longitude], {
+        radius: 5, fillColor: badge.color, color: 'rgba(255,255,255,0.4)', weight: 1, fillOpacity: 0.85,
+      }).bindPopup(`<b>${escapeHTML(e.type)}</b>${e.subtype ? ' · ' + escapeHTML(e.subtype) : ''}<br>${escapeHTML(e.username)}<br>${e.timestamp ? e.timestamp.substring(0, 19) : ''}`);
+      marker.on('click', () => { if (e.username && typeof openInvestigation === 'function') openInvestigation(e.username); });
+      if (group.addLayer) group.addLayer(marker); else marker.addTo(detailMap);
     });
   } catch (err) {
     console.error('Detail map load failed:', err);
@@ -1455,16 +1569,21 @@ async function loadCollectorStatus() {
   try {
     const res = await fetch('/api/status');
     const status = await res.json();
+    const demoBadge = document.getElementById('demo-badge');
+    if (demoBadge) demoBadge.hidden = !status.demo;
+
     const container = document.getElementById('collector-regions');
     if (!container) return;
 
     const regions = ['europe', 'americas', 'asia', 'oceania', 'africa'];
+    const regionStats = status.regions || {};
+    const stale = !!status.stale;
     container.innerHTML = regions.map(r => {
-      const s = status[r] || status;
-      const running = s.running || s.status === 'running' || false;
-      const dotColor = running ? 'var(--accent-green)' : 'var(--accent-red)';
-      const events = s.events_collected || s.total_events || 0;
-      return `<div class="region-status">
+      const s = regionStats[r] || {};
+      const events = s.events || 0;
+      const users = s.users || 0;
+      const dotColor = events > 0 && !stale ? 'var(--accent-green)' : 'var(--text-muted)';
+      return `<div class="region-status" title="${users} users · last event ${s.last_event ? formatTimeAgo(s.last_event) : 'n/a'}">
         <span class="region-dot" style="background:${dotColor}"></span>
         <span class="region-name">${r}</span>
         <span class="region-count">${events.toLocaleString()}</span>
@@ -1473,8 +1592,13 @@ async function loadCollectorStatus() {
 
     const rateEl = document.getElementById('coll-rate');
     const lastEl = document.getElementById('coll-last');
-    if (rateEl) rateEl.textContent = (status.events_per_minute || '--');
-    if (lastEl) lastEl.textContent = status.last_scan ? formatTimeAgo(status.last_scan) : '--';
+    const total = status.total_events || 0;
+    if (rateEl) rateEl.textContent = total.toLocaleString();
+    if (lastEl) {
+      const ts = status.timestamp || status.last_scan;
+      lastEl.textContent = ts ? formatTimeAgo(ts) : '--';
+      lastEl.title = ts || '';
+    }
   } catch (e) { /* silent */ }
 }
 
@@ -1496,8 +1620,8 @@ async function loadAlerts() {
     feed.innerHTML = alerts.length ? alerts.map(a => {
       const s = severityColors[a.severity] || severityColors.info;
       return `<div class="alert-item" style="border-left:3px solid ${s.color};background:${s.bg}">
-        <span class="alert-severity" style="color:${s.color}">${a.severity.toUpperCase()}</span>
-        <span class="alert-message">${a.message}</span>
+        <span class="alert-severity" style="color:${s.color}">${escapeHTML((a.severity || 'info').toUpperCase())}</span>
+        <span class="alert-message">${escapeHTML(a.message || '')}</span>
       </div>`;
     }).join('') : '<div style="color:var(--text-muted);padding:12px;text-align:center;font-size:0.8rem">No alerts</div>';
   } catch (e) { /* silent */ }
@@ -1524,12 +1648,15 @@ async function loadTypeBreakdown() {
     list.innerHTML = types.map(t => {
       const badge = TYPE_BADGES[t.type] || { color: '#64748b' };
       const pct = (t.count / total * 100).toFixed(1);
+      const subs = (t.subtypes || []).slice(0, 3).map(s =>
+        `${escapeHTML(s.subtype.replace(/_/g, ' ').toLowerCase())} ${Number(s.count).toLocaleString()}`
+      ).join(' · ');
       return `<div class="type-row">
         <span class="type-dot" style="background:${badge.color}"></span>
         <span class="type-name">${t.type}</span>
         <span class="type-pct">${pct}%</span>
         <span class="type-count">${t.count.toLocaleString()}</span>
-      </div>`;
+      </div>` + (subs ? `<div class="type-subtypes">${subs}</div>` : '');
     }).join('');
   } catch (e) { /* silent */ }
 }
@@ -1550,7 +1677,11 @@ async function loadPrivacyLeaderboard() {
 
     list.innerHTML = users.map((u, i) => {
       const score = u.overall_score || 0;
-      const level = score >= 70 ? 'critical' : score >= 40 ? 'high' : score >= 20 ? 'medium' : 'low';
+      const backendLevel = (u.risk_level || '').toLowerCase();
+      const level = backendLevel === 'moderate' ? 'medium'
+        : (backendLevel === 'critical' || backendLevel === 'high' || backendLevel === 'low')
+          ? backendLevel
+          : (score >= 76 ? 'critical' : score >= 51 ? 'high' : score >= 26 ? 'medium' : 'low');
       const levelColors = {
         critical: { color: '#f87171', bg: 'rgba(248,113,113,0.1)' },
         high: { color: '#fb923c', bg: 'rgba(251,146,60,0.1)' },
@@ -1558,18 +1689,302 @@ async function loadPrivacyLeaderboard() {
         low: { color: '#34d399', bg: 'rgba(52,211,153,0.1)' },
       };
       const c = levelColors[level];
-      return `<div class="privacy-row">
+      return `<div class="privacy-row clickable-row" data-username="${escapeHTML(u.username)}" title="Open subject profile">
         <span class="privacy-rank">${i + 1}</span>
         <span class="privacy-user">${escapeHTML(u.username)}</span>
         <span class="privacy-badge" style="color:${c.color};background:${c.bg}">${level.toUpperCase()}</span>
         <span class="privacy-score" style="color:${c.color}">${score.toFixed(0)}</span>
       </div>`;
     }).join('') || '<div style="color:var(--text-muted);padding:12px;text-align:center;font-size:0.8rem">No data yet</div>';
+    list.querySelectorAll('.privacy-row[data-username]').forEach(el => {
+      el.addEventListener('click', () => openInvestigation(el.dataset.username));
+    });
   } catch (e) {
     const list = document.getElementById('privacy-list');
     if (list) list.innerHTML = '<div style="color:var(--text-muted);padding:12px;font-size:0.8rem">Privacy scoring unavailable</div>';
   }
 }
+
+// === Subject Investigation Drawer ===
+
+const SUB_SCORE_LABELS = {
+    home_exposure: 'Home location',
+    work_exposure: 'Work location',
+    schedule_predictability: 'Schedule predictability',
+    route_reconstructability: 'Route reconstruction',
+    identity_linkage: 'Identity linkage',
+    trackability: 'Trackability',
+};
+
+const DRAWER_RISK_COLORS = {
+    CRITICAL: '#f87171',
+    HIGH: '#fb923c',
+    MODERATE: '#fbbf24',
+    LOW: '#34d399',
+};
+
+let currentSubject = null;
+let subjectCache = null;
+
+function riskColor(score) {
+    if (score > 75) return '#f87171';
+    if (score > 50) return '#fb923c';
+    if (score > 25) return '#fbbf24';
+    return '#34d399';
+}
+
+function formatCoords(lat, lon) {
+    if (lat == null || lon == null) return '—';
+    return `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+}
+
+function renderSubScores(subScores) {
+    if (!subScores) return '';
+    const rows = Object.entries(SUB_SCORE_LABELS).map(([key, label]) => {
+        const value = Number(subScores[key] || 0);
+        const color = riskColor(value);
+        return `<div class="drawer-bar-row">
+            <span class="drawer-bar-label">${label}</span>
+            <span class="drawer-bar-track"><span class="drawer-bar-fill" style="width:${Math.max(2, value)}%;background:${color}"></span></span>
+            <span class="drawer-bar-value" style="color:${color}">${value.toFixed(0)}</span>
+        </div>`;
+    }).join('');
+    return `<section class="drawer-section">
+        <h3>Privacy exposure</h3>
+        ${rows}
+    </section>`;
+}
+
+function renderRoutine(ps) {
+    const details = (ps && ps.details) || {};
+    const home = details.home_exposure || {};
+    const work = details.work_exposure || {};
+    const items = [];
+    if (home.inferred) {
+        items.push(`<div class="drawer-kv"><span>Home</span><strong>${formatCoords(home.latitude, home.longitude)}</strong><em>${home.evidence_count || 0} night reports · ${(home.confidence || 0).toFixed(2)} conf</em></div>`);
+    }
+    if (work.inferred) {
+        items.push(`<div class="drawer-kv"><span>Work</span><strong>${formatCoords(work.latitude, work.longitude)}</strong><em>${work.evidence_count || 0} weekday reports · ${(work.confidence || 0).toFixed(2)} conf</em></div>`);
+    }
+    if (!items.length) {
+        items.push('<div class="drawer-empty">Not enough night or weekday work-hour reports to infer a routine.</div>');
+    }
+    return `<section class="drawer-section">
+        <h3>Inferred routine</h3>
+        ${items.join('')}
+    </section>`;
+}
+
+function renderFingerprint(fp) {
+    if (!Array.isArray(fp) || fp.length !== 168) return '';
+    const max = Math.max(...fp, 0.0001);
+    const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    let cells = '';
+    for (let dow = 0; dow < 7; dow++) {
+        for (let hour = 0; hour < 24; hour++) {
+            const v = fp[dow * 24 + hour] / max;
+            const alpha = v > 0 ? 0.12 + v * 0.88 : 0;
+            const bg = alpha > 0 ? `rgba(232,168,23,${alpha.toFixed(2)})` : 'rgba(139,154,181,0.08)';
+            cells += `<span class="fp-cell" style="background:${bg}" title="${days[dow]} ${String(hour).padStart(2, '0')}:00 · ${(fp[dow * 24 + hour] * 100).toFixed(1)}%"></span>`;
+        }
+    }
+    const labels = days.map(d => `<span class="fp-day">${d}</span>`).join('');
+    return `<section class="drawer-section">
+        <h3>Weekly rhythm <span class="drawer-hint">UTC</span></h3>
+        <div class="fp-grid-wrap">
+            <div class="fp-days">${labels}</div>
+            <div class="fp-grid">${cells}</div>
+        </div>
+    </section>`;
+}
+
+function renderTrips(trips) {
+    if (!Array.isArray(trips) || !trips.length) return '';
+    const totalKm = trips.reduce((s, t) => s + (t.distance_km || 0), 0);
+    const totalMin = trips.reduce((s, t) => s + (t.duration_minutes || 0), 0);
+    const counts = {};
+    trips.forEach(t => { counts[t.trip_type || 'OTHER'] = (counts[t.trip_type || 'OTHER'] || 0) + 1; });
+    const typeSummary = Object.entries(counts).sort((a, b) => b[1] - a[1])
+        .map(([t, c]) => `${t.replace(/_/g, ' ')} ×${c}`).join(' · ');
+    return `<section class="drawer-section">
+        <h3>Reconstructed trips</h3>
+        <div class="drawer-metrics">
+            <div><strong>${trips.length}</strong><span>trips</span></div>
+            <div><strong>${totalKm.toFixed(1)} km</strong><span>distance</span></div>
+            <div><strong>${(totalMin / 60).toFixed(1)} h</strong><span>driving</span></div>
+        </div>
+        <div class="drawer-subline">${escapeHTML(typeSummary)}</div>
+    </section>`;
+}
+
+function renderConnections(social) {
+    const conns = (social && social.top_connections) || [];
+    if (!conns.length) {
+        return `<section class="drawer-section">
+            <h3>Co-occurrence links</h3>
+            <div class="drawer-empty">No recurring co-occurrences with other reporters.</div>
+        </section>`;
+    }
+    const rows = conns.map(e => {
+        const partner = e.source === currentSubject ? e.target : e.source;
+        const rel = (e.relationship || 'MATCH').replace(/_/g, ' ');
+        return `<div class="drawer-link-row clickable-row" data-username="${escapeHTML(partner)}">
+            <span class="drawer-link-user">${escapeHTML(partner)}</span>
+            <span class="drawer-link-meta">${rel} · ${e.weight || 0}×</span>
+        </div>`;
+    }).join('');
+    return `<section class="drawer-section">
+        <h3>Co-occurrence links</h3>
+        ${rows}
+    </section>`;
+}
+
+function renderAnomalies(anoms) {
+    const list = (anoms && anoms.anomalies) || [];
+    if (!list.length) {
+        return `<section class="drawer-section">
+            <h3>Behavioral anomalies</h3>
+            <div class="drawer-empty">No statistically significant anomalies.</div>
+        </section>`;
+    }
+    const rows = list.slice(0, 5).map(a => {
+        const score = Number(a.score || 0);
+        const color = riskColor(score);
+        const d = a.details || {};
+        let detail = '';
+        if (a.type === 'time') detail = `unusual hour ${String(d.hour ?? '?').padStart(2, '0')}:00 (z ${d.z_score ?? '?'})`;
+        else if (a.type === 'location') detail = `${d.distance_km ?? '?'} km from usual area`;
+        else if (a.type === 'frequency') detail = `${d.direction || 'shift'} ${d.date || ''}: ${d.event_count ?? '?'} vs ${d.baseline_mean ?? '?'}/day`;
+        return `<div class="drawer-anom-row">
+            <span class="drawer-anom-type">${escapeHTML(a.type || '?')}</span>
+            <span class="drawer-anom-detail">${escapeHTML(detail)}</span>
+            <span class="drawer-anom-score" style="color:${color}">${score.toFixed(0)}</span>
+        </div>`;
+    }).join('');
+    return `<section class="drawer-section">
+        <h3>Behavioral anomalies</h3>
+        ${rows}
+    </section>`;
+}
+
+function renderEventTypes(report) {
+    const types = (report && report.event_types) || [];
+    if (!types.length) return '';
+    const rows = types.map(t => {
+        const badge = TYPE_BADGES[t.type] || { color: '#64748b' };
+        return `<div class="drawer-type-row">
+            <span class="drawer-type-name"><span class="dot" style="background:${badge.color}"></span>${escapeHTML(t.type)}</span>
+            <span class="drawer-type-pct">${Number(t.pct || 0).toFixed(0)}%</span>
+            <span class="drawer-type-count">${Number(t.count || 0).toLocaleString()}</span>
+        </div>`;
+    }).join('');
+    return `<section class="drawer-section">
+        <h3>Report mix</h3>
+        ${rows}
+    </section>`;
+}
+
+function renderInvestigation(username, data) {
+    const body = document.getElementById('drawer-body');
+    const meta = document.getElementById('drawer-meta');
+    if (!body || !meta) return;
+
+    const ps = data.privacy_score || {};
+    const report = data.report || {};
+    const overall = Number(ps.overall_score || 0);
+    const level = ps.risk_level || 'LOW';
+    const levelColor = DRAWER_RISK_COLORS[level] || '#8b9ab5';
+
+    meta.textContent = `${(data.region || 'unknown').toUpperCase()} · ${data.total_events || 0} events`;
+
+    body.innerHTML = `
+        <section class="drawer-section drawer-risk-hero">
+            <div class="drawer-risk-score" style="color:${levelColor}">${overall.toFixed(0)}<span>/100</span></div>
+            <div class="drawer-risk-meta">
+                <span class="drawer-risk-badge" style="color:${levelColor};border-color:${levelColor}55">${escapeHTML(level)} PRIVACY RISK</span>
+                <span class="drawer-hint">weighted composite of six leak vectors</span>
+            </div>
+        </section>
+        ${renderSubScores(ps.sub_scores)}
+        ${renderRoutine(ps)}
+        ${renderFingerprint(data.fingerprint)}
+        ${renderEventTypes(report)}
+        ${renderTrips(data.trips)}
+        ${renderAnomalies(data.anomalies)}
+        ${renderConnections(data.social)}
+    `;
+
+    body.querySelectorAll('.drawer-link-row[data-username]').forEach(el => {
+        el.addEventListener('click', () => openInvestigation(el.dataset.username));
+    });
+
+    const dossierLink = document.getElementById('drawer-dossier-link');
+    if (dossierLink) dossierLink.href = `/api/report/${encodeURIComponent(username)}`;
+
+    // Locate on map from top location or last timeline point
+    const locations = report.locations || [];
+    const point = locations.length
+        ? { lat: locations[0].lat, lon: locations[0].lon }
+        : (report.timeline && report.timeline[0]
+            ? { lat: report.timeline[0].lat, lon: report.timeline[0].lon }
+            : null);
+    subjectCache = point;
+}
+
+async function openInvestigation(username) {
+    if (!username) return;
+    currentSubject = username;
+    const drawer = document.getElementById('investigation-drawer');
+    const scrim = document.getElementById('drawer-scrim');
+    const body = document.getElementById('drawer-body');
+    const meta = document.getElementById('drawer-meta');
+    const dossierLink = document.getElementById('drawer-dossier-link');
+    if (!drawer || !body) return;
+
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    if (scrim) scrim.hidden = false;
+    document.getElementById('drawer-username').textContent = username;
+    if (meta) meta.textContent = 'Building profile…';
+    if (dossierLink) dossierLink.href = `/api/report/${encodeURIComponent(username)}`;
+    body.innerHTML = '<div class="drawer-loading"><span class="spinner"></span> Running routine inference, trip reconstruction and anomaly scoring…</div>';
+
+    try {
+        const res = await fetch(`/api/report/${encodeURIComponent(username)}?format=json&narrative=0`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (currentSubject !== username) return;
+        renderInvestigation(username, data);
+    } catch (err) {
+        console.error('Investigation load failed:', err);
+        body.innerHTML = `<div class="drawer-empty">Could not build profile for ${escapeHTML(username)}: ${escapeHTML(String(err.message || err))}</div>`;
+    }
+}
+
+function closeInvestigation() {
+    currentSubject = null;
+    subjectCache = null;
+    const drawer = document.getElementById('investigation-drawer');
+    const scrim = document.getElementById('drawer-scrim');
+    if (drawer) {
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+    }
+    if (scrim) scrim.hidden = true;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('drawer-close')?.addEventListener('click', closeInvestigation);
+    document.getElementById('drawer-scrim')?.addEventListener('click', closeInvestigation);
+    document.getElementById('drawer-focus-map')?.addEventListener('click', () => {
+        if (!subjectCache) return;
+        map.flyTo([subjectCache.lat, subjectCache.lon], 14, { duration: 1.2 });
+        const marker = L.circleMarker([subjectCache.lat, subjectCache.lon], {
+            radius: 14, color: '#e8a817', fillColor: '#e8a817', fillOpacity: 0.25, weight: 2,
+        }).addTo(map);
+        setTimeout(() => map.removeLayer(marker), 6000);
+    });
+});
 
 // === Initialize Everything ===
 
@@ -1585,10 +2000,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // 3. Load default deck (creates widgets and loads data)
     switchDeck('live');
 
-    // 4. Start SSE and load recent activity for feed backfill
+    // 4. Start SSE (feed backfill happens in switchDeck)
     connectSSE();
-    loadRecentActivity();
-    loadSparklines();
 
     // 5. Data refresh intervals
     setInterval(loadStats, 60000);
@@ -1631,6 +2044,11 @@ document.addEventListener('keydown', (e) => {
     if (deckKeys[e.key]) {
         e.preventDefault();
         switchDeck(deckKeys[e.key]);
+        return;
+    }
+
+    if (e.key === 'Escape') {
+        closeInvestigation();
         return;
     }
 

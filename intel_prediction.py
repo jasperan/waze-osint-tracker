@@ -1,7 +1,7 @@
 """Predictive presence module — predict where a user will be at a given day/hour."""
 
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 from sklearn.cluster import DBSCAN
@@ -26,45 +26,67 @@ def _haversine_distance_matrix(coords_rad: np.ndarray) -> np.ndarray:
     return 2 * _EARTH_RADIUS_M * np.arcsin(np.sqrt(a))
 
 
-def predict_presence(
-    events: List[Dict],
+def prepare_presence(events: List[Dict]) -> Dict:
+    """Pre-bucket a user's events by (day-of-week, hour) and cache histograms.
+
+    Presence predictions repeatedly ask the same user's event list for many
+    (dow, hour) slots.  Parsing every timestamp on every call dominates the
+    runtime of encounter prediction, so bucket once and reuse.
+    """
+    buckets: Dict[Tuple[int, int], List[Dict]] = {}
+    hour_counts: Dict[int, int] = {}
+    dow_counts: Dict[int, int] = {}
+    for ev in events:
+        ts_ms = ev.get("timestamp_ms")
+        if ts_ms is None:
+            continue
+        ts = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc)
+        dow = ts.weekday()
+        hour = ts.hour
+        buckets.setdefault((dow, hour), []).append(ev)
+        hour_counts[hour] = hour_counts.get(hour, 0) + 1
+        dow_counts[dow] = dow_counts.get(dow, 0) + 1
+    return {
+        "events": events,
+        "buckets": buckets,
+        "hour_counts": hour_counts,
+        "dow_counts": dow_counts,
+        "total": sum(hour_counts.values()),
+    }
+
+
+def candidate_slots(prepared: Dict, hour_tolerance: int = 1) -> Set[Tuple[int, int]]:
+    """Slots that could have at least two matching events for this user."""
+    slots: Set[Tuple[int, int]] = set()
+    buckets = prepared["buckets"]
+    for dow, hour in buckets:
+        for delta in range(-hour_tolerance, hour_tolerance + 1):
+            slots.add((dow, (hour + delta) % 24))
+    return {slot for slot in slots if len(_matching_events(prepared, *slot, hour_tolerance)) >= 2}
+
+
+def _matching_events(
+    prepared: Dict, target_dow: int, target_hour: int, hour_tolerance: int
+) -> List[Dict]:
+    buckets = prepared["buckets"]
+    matching: List[Dict] = []
+    for delta in range(-hour_tolerance, hour_tolerance + 1):
+        matching.extend(buckets.get((target_dow, (target_hour + delta) % 24), ()))
+    return matching
+
+
+def predict_presence_prepared(
+    prepared: Dict,
     target_dow: int,
     target_hour: int,
     hour_tolerance: int = 1,
 ) -> Optional[Dict]:
-    """Predict a user's location for a given day-of-week and hour.
-
-    Parameters
-    ----------
-    events : list[dict]
-        Each dict must have keys: latitude, longitude, timestamp_ms, report_type.
-    target_dow : int
-        ISO day-of-week (0 = Monday, 6 = Sunday).
-    target_hour : int
-        Hour of day (0-23).
-    hour_tolerance : int
-        Allowed deviation in hours when matching events.
-
-    Returns
-    -------
-    dict or None
-        {latitude, longitude, confidence, radius_km, evidence_count} or None.
-    """
+    """Predict a user's location from pre-bucketed events (see prepare_presence)."""
+    events = prepared["events"]
     if len(events) < 3:
         return None
 
-    # --- filter events matching target dow and hour (±tolerance) ---
-    matching = []
-    for ev in events:
-        ts = datetime.fromtimestamp(ev["timestamp_ms"] / 1000, tz=timezone.utc)
-        dow = ts.weekday()  # 0=Mon … 6=Sun
-        hour = ts.hour
-        if dow != target_dow:
-            continue
-        hour_diff = min(abs(hour - target_hour), 24 - abs(hour - target_hour))
-        if hour_diff <= hour_tolerance:
-            matching.append(ev)
-
+    matching = _matching_events(prepared, target_dow, target_hour, hour_tolerance)
     if len(matching) < 2:
         return None
 
@@ -99,26 +121,16 @@ def predict_presence(
     radius_km = radius_m / 1000
 
     # --- confidence ---
-    # cluster_ratio: fraction of matching events in the best cluster
     cluster_ratio = cluster_size / len(matching)
 
-    # hour histogram weight: how concentrated are events in target hour
-    hour_counts: Dict[int, int] = {}
-    for ev in events:
-        ts = datetime.fromtimestamp(ev["timestamp_ms"] / 1000, tz=timezone.utc)
-        hour_counts[ts.hour] = hour_counts.get(ts.hour, 0) + 1
-    total_hour_events = sum(hour_counts.values())
-    hour_weight = hour_counts.get(target_hour, 0) / total_hour_events if total_hour_events else 0
+    total_hour_events = prepared["total"]
+    hour_weight = (
+        prepared["hour_counts"].get(target_hour, 0) / total_hour_events if total_hour_events else 0
+    )
+    dow_weight = (
+        prepared["dow_counts"].get(target_dow, 0) / total_hour_events if total_hour_events else 0
+    )
 
-    # dow histogram weight: how concentrated are events on target day
-    dow_counts: Dict[int, int] = {}
-    for ev in events:
-        ts = datetime.fromtimestamp(ev["timestamp_ms"] / 1000, tz=timezone.utc)
-        dow_counts[ts.weekday()] = dow_counts.get(ts.weekday(), 0) + 1
-    total_dow_events = sum(dow_counts.values())
-    dow_weight = dow_counts.get(target_dow, 0) / total_dow_events if total_dow_events else 0
-
-    # Scale up: geometric-ish combination, clamped to [0, 1]
     raw_confidence = cluster_ratio * (1 + hour_weight) * (1 + dow_weight)
     confidence = min(raw_confidence, 1.0)
 
@@ -129,3 +141,48 @@ def predict_presence(
         "radius_km": round(radius_km, 4),
         "evidence_count": cluster_size,
     }
+
+
+def predict_presence(
+    events: List[Dict],
+    target_dow: int,
+    target_hour: int,
+    hour_tolerance: int = 1,
+) -> Optional[Dict]:
+    """Predict a user's location for a given day-of-week and hour.
+
+    Parameters
+    ----------
+    events : list[dict]
+        Each dict must have keys: latitude, longitude, timestamp_ms, report_type.
+    target_dow : int
+        ISO day-of-week (0 = Monday, 6 = Sunday).
+    target_hour : int
+        Hour of day (0-23).
+    hour_tolerance : int
+        Allowed deviation in hours when matching events.
+
+    Returns
+    -------
+    dict or None
+        {latitude, longitude, confidence, radius_km, evidence_count} or None.
+    """
+    return predict_presence_prepared(
+        prepare_presence(events), target_dow, target_hour, hour_tolerance
+    )
+
+
+def build_slot_predictions(
+    events: List[Dict],
+    hour_tolerance: int = 1,
+) -> Dict[Tuple[int, int], Dict]:
+    """Predict presence for every active (dow, hour) slot of one user."""
+    prepared = prepare_presence(events)
+    if len(events) < 3:
+        return {}
+    predictions: Dict[Tuple[int, int], Dict] = {}
+    for slot in candidate_slots(prepared, hour_tolerance):
+        pred = predict_presence_prepared(prepared, slot[0], slot[1], hour_tolerance)
+        if pred is not None:
+            predictions[slot] = pred
+    return predictions

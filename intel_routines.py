@@ -7,7 +7,7 @@ Uses time-stratified DBSCAN clustering to infer routine locations:
 - Events along the home-work corridor -> COMMUTE
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -99,12 +99,16 @@ def infer_routines(events: List[Dict]) -> Dict[str, Dict]:
         else:
             continue
 
+        # Infer the reporter's local time from longitude so a 7am commute in
+        # Tokyo is not classified as a night event in UTC.
+        offset_hours = int(round(float(lon) / 15.0))
+        local_dt = dt + timedelta(hours=offset_hours)
         parsed.append(
             {
                 "lat": float(lat),
                 "lon": float(lon),
-                "hour": dt.hour,
-                "dow": dt.weekday(),  # 0=Monday
+                "hour": local_dt.hour,
+                "dow": local_dt.weekday(),  # 0=Monday
             }
         )
 

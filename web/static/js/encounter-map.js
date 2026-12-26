@@ -47,7 +47,7 @@ window.WazeDash.encounterMap = (function () {
         var hour  = String(d.hour).padStart(2, '0') + ':00';
         return '<div class="encounter-popup">' +
             '<div class="ep-users">' + escapeHTML(users) + '</div>' +
-            '<div class="ep-prob">' + prob + '% probability</div>' +
+            '<div class="ep-prob">' + prob + '% co-presence index</div>' +
             '<div class="ep-time">' + day + ' ' + hour +
                 ' &middot; ' + (d.evidence_count || 0) + ' sightings</div>' +
             '</div>';
@@ -97,7 +97,36 @@ window.WazeDash.encounterMap = (function () {
         rebuildMarkers(pts);
 
         var info = document.getElementById('encounter-info');
-        if (info) info.textContent = pts.length + ' predicted encounter hotspots';
+        if (info) info.textContent = pts.length + ' co-presence hotspots (uncalibrated index)';
+        renderList(pts);
+    }
+
+    function renderList(items) {
+        var listEl = document.getElementById('encounter-list');
+        if (!listEl) return;
+        if (!items.length) {
+            listEl.innerHTML = '<div class="encounter-empty">No overlapping routines for this day/hour.</div>';
+            return;
+        }
+        listEl.innerHTML = items.slice(0, 10).map(function (d) {
+            var users = (d.users || [d.user_a, d.user_b]).filter(Boolean);
+            var dow = d.day_of_week != null ? d.day_of_week : d.dow;
+            var day = DAY_NAMES[dow] || '?';
+            var hour = String(d.hour).padStart(2, '0') + ':00';
+            var pct = (d.probability * 100).toFixed(0);
+            return '<div class="encounter-row clickable-row" data-username="' + escapeHTML(users[0] || '') + '" title="Open subject profile">' +
+                '<span class="encounter-users">' + escapeHTML(users.join(' \u00d7 ')) + '</span>' +
+                '<span class="encounter-when">' + day + ' ' + hour + '</span>' +
+                '<span class="encounter-prob" title="Uncalibrated co-presence index (confidence_a x confidence_b x proximity)">' + pct + '</span>' +
+                '</div>';
+        }).join('');
+        listEl.querySelectorAll('.encounter-row[data-username]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                if (el.dataset.username && typeof openInvestigation === 'function') {
+                    openInvestigation(el.dataset.username);
+                }
+            });
+        });
     }
 
     function fetchSchedule() {

@@ -68,6 +68,6 @@ def test_report_json_endpoint(app_client):
 
 def test_report_unknown_user(app_client):
     resp = app_client.get("/api/report/nobody?format=json")
-    assert resp.status_code == 200
+    assert resp.status_code == 404
     data = json.loads(resp.data)
-    assert data["total_events"] == 0
+    assert data["error"] == "User not found"

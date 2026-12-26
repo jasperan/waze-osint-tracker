@@ -28,9 +28,23 @@ def parse_event_filters(
     date_to = args.get("to")
     username = args.get("user")
     region_filter = args.get("region")
+    bbox = args.get("bbox")
 
     conditions: list[str] = []
     params: list[Any] = []
+
+    if bbox:
+        try:
+            south, west, north, east = (float(part) for part in str(bbox).split(","))
+        except (ValueError, TypeError):
+            return EventFilterResult(
+                region_filter=region_filter,
+                error_message="Invalid 'bbox' parameter, expected south,west,north,east",
+            )
+        conditions.append("latitude BETWEEN ? AND ?")
+        params.extend([south, north])
+        conditions.append("longitude BETWEEN ? AND ?")
+        params.extend([west, east])
 
     if event_type:
         conditions.append("report_type = ?")

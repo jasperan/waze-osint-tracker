@@ -15,6 +15,9 @@ _EARTH_RADIUS_M = 6_371_000
 
 _PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 
+# Local-only by default: the dashboard exposes tracked usernames and coordinates.
+DEFAULT_WEB_HOST = os.environ.get("WAZE_WEB_HOST", "127.0.0.1")
+
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance between two WGS-84 points in kilometers."""

@@ -247,3 +247,28 @@ def test_api_heatmap_applies_oracle_region_filter(monkeypatch):
     query, params = oracle.calls[0]
     assert "report_type = ? AND region = ?" in query
     assert params == ("POLICE", "europe")
+
+
+def test_bbox_filter_bounds_events(monkeypatch, regional_dbs):
+    import web.app as web_app
+
+    monkeypatch.setattr(web_app, "get_all_dbs", lambda: regional_dbs)
+    web_app.app.config["TESTING"] = True
+    with web_app.app.test_client() as client:
+        resp = client.get("/api/events?bbox=40.10,-3.20,40.15,-3.10&limit=100")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert len(data) == 2
+    for ev in data:
+        assert 40.10 <= ev["latitude"] <= 40.15
+        assert -3.20 <= ev["longitude"] <= -3.10
+
+
+def test_bbox_filter_rejects_invalid(monkeypatch, regional_dbs):
+    import web.app as web_app
+
+    monkeypatch.setattr(web_app, "get_all_dbs", lambda: regional_dbs)
+    web_app.app.config["TESTING"] = True
+    with web_app.app.test_client() as client:
+        resp = client.get("/api/events?bbox=not,a,box")
+    assert resp.status_code == 400

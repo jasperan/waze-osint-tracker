@@ -11,7 +11,10 @@ from typing import Any, Dict, Optional
 
 import yaml
 
-from utils import generate_event_hash  # noqa: E402 — re-exported for backwards compat
+from utils import (  # noqa: E402 — re-exported for backwards compat
+    DEFAULT_WEB_HOST,
+    generate_event_hash,
+)
 
 
 def process_alert(alert: Dict[str, Any], grid_cell: str) -> Dict[str, Any]:
@@ -123,7 +126,11 @@ class Collector:
             from web.app import app
 
             app.run(
-                host="0.0.0.0", port=self.web_port, debug=False, threaded=True, use_reloader=False
+                host=DEFAULT_WEB_HOST,
+                port=self.web_port,
+                debug=False,
+                threaded=True,
+                use_reloader=False,
             )
 
         web_thread = threading.Thread(target=run_flask, daemon=True)

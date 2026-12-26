@@ -130,3 +130,39 @@ def test_home_and_work_detected_together():
         routines["WORK"]["longitude"],
     )
     assert dist > 2.0, f"HOME and WORK should be >2km apart, got {dist:.1f}km"
+
+
+def test_local_time_handles_non_utc_longitude():
+    """A 7am commute in Tokyo (UTC+9) must count as morning, not night."""
+    import numpy as np
+
+    # Tokyo: 7am local = 22:00 UTC previous day. Home vs work 5km apart.
+    rng = np.random.default_rng(7)
+    events = []
+    for day in range(14):
+        # Morning commute reports near home at 07:00 local (22:00 UTC prior day)
+        for _ in range(1):
+            events.append(
+                {
+                    "latitude": 35.6762 + float(rng.normal(0, 0.0005)),
+                    "longitude": 139.6503 + float(rng.normal(0, 0.0005)),
+                    "timestamp_utc": f"2026-01-{1 + day:02d}T22:00:00Z",
+                    "timestamp_ms": None,
+                    "report_type": "POLICE",
+                }
+            )
+        # Work-hour reports near work at 12:00 local (03:00 UTC)
+        events.append(
+            {
+                "latitude": 35.7100 + float(rng.normal(0, 0.0005)),
+                "longitude": 139.7000 + float(rng.normal(0, 0.0005)),
+                "timestamp_utc": f"2026-01-{1 + day:02d}T03:00:00Z",
+                "timestamp_ms": None,
+                "report_type": "HAZARD",
+            }
+        )
+    routines = infer_routines(events)
+    assert "WORK" in routines
+    work = routines["WORK"]
+    assert abs(work["latitude"] - 35.71) < 0.01
+    assert abs(work["longitude"] - 139.70) < 0.01

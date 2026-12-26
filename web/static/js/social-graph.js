@@ -100,7 +100,8 @@ window.WazeDash.socialGraph = (function () {
             '<div class="tt-user">' + escapeText(d.id) + '</div>' +
             '<div class="tt-stat">Events: ' + (d.event_count || 0) + '</div>' +
             '<div class="tt-stat">Type: ' + escapeText(d.top_type || 'N/A') + '</div>' +
-            '<div class="tt-stat">Community: ' + (d.community != null ? d.community : '?') + '</div>';
+            '<div class="tt-stat">Community: ' + (d.community != null ? d.community : '?') + '</div>' +
+            '<div class="tt-stat tt-hint">Click: ego network · Shift-click: profile</div>';
         tt.style.display = 'block';
 
         var rect = container.getBoundingClientRect();
@@ -154,13 +155,35 @@ window.WazeDash.socialGraph = (function () {
             return nodeIds.has(e.source) && nodeIds.has(e.target);
         });
 
+        // Prefer the connected subgraph: hundreds of isolated users render as
+        // an unreadable ring. Fall back to the most active users when there
+        // are no links yet.
+        var nodes = data.nodes.slice();
+        if (edges.length > 0) {
+            var connected = new Set();
+            edges.forEach(function (e) { connected.add(e.source); connected.add(e.target); });
+            nodes = nodes
+                .filter(function (n) { return connected.has(n.id); })
+                .sort(function (a, b) { return (b.event_count || 0) - (a.event_count || 0); })
+                .slice(0, 80);
+            var keepIds = new Set(nodes.map(function (n) { return n.id; }));
+            edges = edges.filter(function (e) { return keepIds.has(e.source) && keepIds.has(e.target); });
+        } else {
+            nodes = nodes
+                .sort(function (a, b) { return (b.event_count || 0) - (a.event_count || 0); })
+                .slice(0, 30);
+        }
+
         // Force simulation
-        simulation = d3.forceSimulation(data.nodes)
+        simulation = d3.forceSimulation(nodes)
             .force('link', d3.forceLink(edges).id(function (d) { return d.id; })
-                .distance(function (d) { return 80 / (d.weight || 1); }))
-            .force('charge', d3.forceManyBody().strength(-120))
+                .distance(function (d) { return Math.max(70, 110 / Math.sqrt(d.weight || 1)); })
+                .strength(0.35))
+            .force('charge', d3.forceManyBody().strength(-140))
             .force('center', d3.forceCenter(width / 2, height / 2))
-            .force('collision', d3.forceCollide().radius(function (d) { return nodeRadius(d.event_count) + 2; }));
+            .force('x', d3.forceX(width / 2).strength(0.07))
+            .force('y', d3.forceY(height / 2).strength(0.09))
+            .force('collision', d3.forceCollide().radius(function (d) { return nodeRadius(d.event_count) + 8; }));
 
         // Edges
         var linkGroup = svg.append('g').attr('class', 'links');
@@ -175,7 +198,7 @@ window.WazeDash.socialGraph = (function () {
         // Nodes
         var nodeGroup = svg.append('g').attr('class', 'nodes');
         var node = nodeGroup.selectAll('circle')
-            .data(data.nodes)
+            .data(nodes)
             .enter()
             .append('circle')
             .attr('r', function (d) { return nodeRadius(d.event_count); })
@@ -190,6 +213,10 @@ window.WazeDash.socialGraph = (function () {
             .on('mousemove', function (event, d) { showTooltip(event, d, container); })
             .on('mouseout', hideTooltip)
             .on('click', function (event, d) {
+                if (event.shiftKey && typeof openInvestigation === 'function') {
+                    openInvestigation(d.id);
+                    return;
+                }
                 isEgoView = true;
                 var backBtn = container.querySelector('.social-graph-back-btn');
                 if (backBtn) backBtn.style.display = 'block';
@@ -211,9 +238,13 @@ window.WazeDash.socialGraph = (function () {
                     d.fy = null;
                 }));
 
-        // Labels for larger nodes
+        // Labels for the ten most active nodes (avoids an unreadable mesh)
+        var topIds = new Set(nodes.slice()
+            .sort(function (a, b) { return (b.event_count || 0) - (a.event_count || 0); })
+            .slice(0, 10)
+            .map(function (d) { return d.id; }));
         var labels = nodeGroup.selectAll('text')
-            .data(data.nodes.filter(function (d) { return (d.event_count || 0) > 10; }))
+            .data(nodes.filter(function (d) { return topIds.has(d.id); }))
             .enter()
             .append('text')
             .text(function (d) { return d.id.length > 12 ? d.id.slice(0, 11) + '\u2026' : d.id; })
@@ -232,8 +263,16 @@ window.WazeDash.socialGraph = (function () {
                 .attr('y2', function (d) { return d.target.y; });
 
             node
-                .attr('cx', function (d) { return d.x = Math.max(10, Math.min(width - 10, d.x)); })
-                .attr('cy', function (d) { return d.y = Math.max(10, Math.min(height - 10, d.y)); });
+                .attr('cx', function (d) {
+                    var r = nodeRadius(d.event_count) + 4;
+                    d.x = Math.max(r, Math.min(width - r, d.x));
+                    return d.x;
+                })
+                .attr('cy', function (d) {
+                    var r = nodeRadius(d.event_count) + 4;
+                    d.y = Math.max(r, Math.min(height - r, d.y));
+                    return d.y;
+                });
 
             labels
                 .attr('x', function (d) { return d.x; })
@@ -294,7 +333,7 @@ window.WazeDash.socialGraph = (function () {
 
         isEgoView = false;
         backBtn.style.display = 'none';
-        fetchAndRender('/api/social-graph?limit=200');
+        fetchAndRender('/api/social-graph?limit=5000');
     }
 
     function destroy() {

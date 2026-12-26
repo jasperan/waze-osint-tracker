@@ -1,5 +1,6 @@
 """Flask web application for Waze Madrid Logger visualization."""
 
+import html as html_lib
 import json
 import logging
 import os
@@ -328,8 +329,11 @@ def api_events():
             continue
         try:
             where, p = build_where(filters.conditions, filters.params, region_filter, region)
-            query = f"SELECT * FROM events WHERE {where} ORDER BY timestamp_ms DESC LIMIT ?"
-            rows = db.execute(query, p + (limit,)).fetchall()
+            limit_sql, limit_params = _db_limit(db, limit)
+            query = (
+                f"SELECT * FROM events WHERE {where} ORDER BY timestamp_ms DESC" + limit_sql
+            )
+            rows = db.execute(query, p + limit_params).fetchall()
 
             for row in rows:
                 evt_region = row.get("region", region) if region == "all" else region
@@ -582,14 +586,64 @@ def api_stream():
     )
 
 
+def _db_limit(db, limit: int) -> tuple[str, tuple[int, ...]]:
+    """Portable row-limit clause for SQLite and Oracle databases.
+
+    Uses a ``?`` placeholder in both dialects so OracleDatabase's positional
+    translation stays in sync when the query has earlier placeholders.
+    """
+    if getattr(db, "db_type", "") == "oracle":
+        return " FETCH FIRST ? ROWS ONLY", (limit,)
+    return " LIMIT ?", (limit,)
+
+
+def _region_status_summary() -> dict[str, Any]:
+    """Per-region event counts and recency for the collector status widget."""
+    regions: dict[str, Any] = {}
+    total = 0
+    for region, db in get_all_dbs():
+        try:
+            if region == "all":
+                rows = db.execute(
+                    "SELECT region, COUNT(*) AS c, COUNT(DISTINCT username) AS u, "
+                    "MAX(timestamp_utc) AS last FROM events GROUP BY region"
+                ).fetchall()
+                for row in rows:
+                    name = row["region"] if isinstance(row, dict) else row[0]
+                    count = row["c"] if isinstance(row, dict) else row[1]
+                    users = row["u"] if isinstance(row, dict) else row[2]
+                    last = row["last"] if isinstance(row, dict) else row[3]
+                    regions[name] = {
+                        "events": count or 0,
+                        "users": users or 0,
+                        "last_event": last,
+                    }
+                    total += count or 0
+                continue
+            row = db.execute(
+                "SELECT COUNT(*) AS c, COUNT(DISTINCT username) AS u, "
+                "MAX(timestamp_utc) AS last FROM events"
+            ).fetchone()
+            count = row["c"] if isinstance(row, dict) else (row[0] if row else 0)
+            users = row["u"] if isinstance(row, dict) else (row[1] if row else 0)
+            last = row["last"] if isinstance(row, dict) else (row[2] if row else None)
+            regions[region] = {"events": count or 0, "users": users or 0, "last_event": last}
+            total += count or 0
+        except Exception as e:
+            logger.debug("Region status query failed for %s: %s", region, e)
+    return {"regions": regions, "total_events": total}
+
+
 @app.route("/api/status")
 def api_status():
     """Get current collector status."""
     try:
-        return jsonify(read_status_file(STATUS_FILE))
+        payload = dict(read_status_file(STATUS_FILE))
     except Exception:
         logger.warning("Failed to read collector status file")
-    return jsonify({"status": "unknown", "message": "No collector status available"})
+        payload = {"status": "unknown", "message": "No collector status available"}
+    payload.update(_region_status_summary())
+    return jsonify(payload)
 
 
 @app.route("/api/briefing")
@@ -623,14 +677,18 @@ def api_recent_activity():
 
     for region, db in get_all_dbs():
         try:
-            rows = db.execute("""
+            limit_sql, limit_params = _db_limit(db, 20)
+            rows = db.execute(
+                """
                 SELECT id, username, latitude, longitude,
                        timestamp_utc, report_type, subtype,
                        grid_cell
                 FROM events
                 ORDER BY id DESC
-                LIMIT 20
-            """).fetchall()
+                """
+                + limit_sql,
+                limit_params,
+            ).fetchall()
 
             for row in rows:
                 evt_region = row.get("region", region) if region == "all" else region
@@ -671,6 +729,17 @@ def status_monitor_thread():
     last_mtime = 0
     last_event_ids = {}  # Track per-region
 
+    # Prime with the current max ids so a server restart does not replay the
+    # whole backlog as "live" events (or fill the anomaly feed with them).
+    for region, db in get_all_dbs():
+        try:
+            row = db.execute("SELECT MAX(id) AS max_id FROM events").fetchone()
+            max_id = row["max_id"] if isinstance(row, dict) else (row[0] if row else None)
+            if max_id:
+                last_event_ids[region] = int(max_id)
+        except Exception:
+            logger.debug("Could not prime event id for %s", region)
+
     while True:
         try:
             # Check for status file updates
@@ -693,13 +762,15 @@ def status_monitor_thread():
 
                         if current_max > last_id:
                             # Get new events
+                            limit_sql, limit_params = _db_limit(db, 20)
                             new_events = db.execute(
                                 """
                                 SELECT id, username, latitude, longitude, timestamp_utc,
                                        report_type, subtype, grid_cell
-                                FROM events WHERE id > ? ORDER BY id ASC LIMIT 20
-                            """,
-                                (last_id,),
+                                FROM events WHERE id > ? ORDER BY id ASC
+                            """
+                                + limit_sql,
+                                (last_id, *limit_params),
                             ).fetchall()
 
                             batch_for_anomaly = []
@@ -949,6 +1020,32 @@ def api_trips(username):
 # === Privacy Score API endpoints ===
 
 
+def _sqlite_correlations(username: str, db, threshold: float = 0.80) -> list[dict[str, Any]]:
+    """Find users with a similar weekly rhythm in the same SQLite database."""
+    try:
+        from temporal_fingerprint import build_user_fingerprints, find_rhythm_matches
+
+        rows = db.execute(
+            "SELECT username, timestamp_ms FROM events WHERE username != 'anonymous'"
+        ).fetchall()
+        fingerprints = build_user_fingerprints([dict(r) for r in rows])
+        if username not in fingerprints:
+            return []
+        matches = find_rhythm_matches(username, fingerprints, threshold=threshold)
+        return [
+            {
+                "user_a": username,
+                "user_b": match["username"],
+                "combined_score": round(match["similarity"], 4),
+                "correlation_type": "SIMILAR_ROUTINE",
+            }
+            for match in matches[:10]
+        ]
+    except Exception as e:
+        logger.debug("SQLite correlation scan failed for %s: %s", username, e)
+        return []
+
+
 @app.route("/api/privacy-score/<username>")
 def api_privacy_score(username):
     """Get full privacy risk score breakdown for a user."""
@@ -1015,6 +1112,8 @@ def api_privacy_score(username):
                     )
     except Exception:
         pass
+    if correlations is None:
+        correlations = _sqlite_correlations(username, db)
 
     result = compute_privacy_score(
         events=events,
@@ -1024,6 +1123,7 @@ def api_privacy_score(username):
     result["username"] = username
     result["event_count"] = len(events)
     result["region"] = match["region"]
+    result["routines"] = routines or {}
     return jsonify(result)
 
 
@@ -1058,7 +1158,9 @@ def api_privacy_leaderboard():
         except Exception:
             pass
 
-    return jsonify({"error": "Run 'waze privacy-score --batch' first to compute scores"}), 404
+    # No cached Oracle scores: compute on demand from the stored events.
+    results = _compute_privacy_leaderboard(limit)
+    return jsonify(results)
 
 
 @app.route("/api/alerts")
@@ -1110,6 +1212,53 @@ def api_alerts():
                 )
         except Exception:
             pass
+
+    # Data freshness: make an idle collector visible instead of silent.
+    if not app.config.get("TESTING"):
+        try:
+            from analysis import get_stats
+
+            latest = None
+            for _region, db in get_all_dbs():
+                try:
+                    stats = get_stats(db)
+                    if stats.get("last_event") and (latest is None or stats["last_event"] > latest):
+                        latest = stats["last_event"]
+                except Exception:
+                    continue
+            if latest:
+                age_hours = (
+                    now - datetime.fromisoformat(latest.replace("Z", "+00:00"))
+                ).total_seconds() / 3600
+                if age_hours > 24:
+                    alerts.append(
+                        {
+                            "type": "freshness",
+                            "severity": "info",
+                            "message": (
+                                f"Collector idle — newest event is {age_hours / 24:.1f} days old"
+                            ),
+                            "timestamp": now.isoformat(),
+                        }
+                    )
+
+            # Surface the highest-scoring behavioral outliers from stored data.
+            for anomaly in _compute_historical_anomalies(5)[:3]:
+                score = float(anomaly.get("score", 0))
+                alerts.append(
+                    {
+                        "type": "anomaly",
+                        "severity": "high" if score >= 70 else "medium",
+                        "message": (
+                            f"{anomaly['username']}: {anomaly['anomaly_type']} anomaly "
+                            f"({score:.0f}) — {anomaly.get('detail', '')}"
+                        ),
+                        "region": anomaly.get("region"),
+                        "timestamp": anomaly.get("timestamp") or now.isoformat(),
+                    }
+                )
+        except Exception as e:
+            logger.debug("Alert enrichment failed: %s", e)
 
     severity_order = {"high": 0, "medium": 1, "info": 2}
     alerts.sort(key=lambda a: severity_order.get(a["severity"], 3))
@@ -1195,10 +1344,11 @@ def api_social_graph():
     all_events = []
     for region, db in get_all_dbs():
         try:
+            limit_sql, limit_params = _db_limit(db, limit)
             rows = db.execute(
                 "SELECT username, latitude, longitude, timestamp_ms, report_type "
-                "FROM events ORDER BY timestamp_ms DESC LIMIT ?",
-                (limit,),
+                "FROM events ORDER BY timestamp_ms DESC" + limit_sql,
+                limit_params,
             ).fetchall()
             all_events.extend(dict(r) for r in rows)
         except Exception as e:
@@ -1224,10 +1374,11 @@ def api_social_graph_user(username):
     all_events = []
     for region, db in get_all_dbs():
         try:
+            limit_sql, limit_params = _db_limit(db, limit)
             rows = db.execute(
                 "SELECT username, latitude, longitude, timestamp_ms, report_type "
-                "FROM events ORDER BY timestamp_ms DESC LIMIT ?",
-                (limit,),
+                "FROM events ORDER BY timestamp_ms DESC" + limit_sql,
+                limit_params,
             ).fetchall()
             all_events.extend(dict(r) for r in rows)
         except Exception as e:
@@ -1259,10 +1410,11 @@ def api_encounters(user_a, user_b):
     for region, db in get_all_dbs():
         try:
             for username, bucket in [(user_a, events_a), (user_b, events_b)]:
+                limit_sql, limit_params = _db_limit(db, limit)
                 rows = db.execute(
                     "SELECT username, latitude, longitude, timestamp_ms, report_type "
-                    "FROM events WHERE username = ? ORDER BY timestamp_ms DESC LIMIT ?",
-                    (username, limit),
+                    "FROM events WHERE username = ? ORDER BY timestamp_ms DESC" + limit_sql,
+                    (username, *limit_params),
                 ).fetchall()
                 bucket.extend(dict(r) for r in rows)
         except Exception as e:
@@ -1283,10 +1435,11 @@ def api_encounter_hotspots():
     user_events = {}
     for region, db in get_all_dbs():
         try:
+            limit_sql, limit_params = _db_limit(db, limit_per_user * 10)
             rows = db.execute(
                 "SELECT username, latitude, longitude, timestamp_ms, report_type "
-                "FROM events ORDER BY timestamp_ms DESC LIMIT ?",
-                (limit_per_user * 10,),
+                "FROM events ORDER BY timestamp_ms DESC" + limit_sql,
+                limit_params,
             ).fetchall()
             for row in rows:
                 r = dict(row)
@@ -1310,10 +1463,11 @@ def api_encounters_schedule():
     user_events = {}
     for region, db in get_all_dbs():
         try:
+            limit_sql, limit_params = _db_limit(db, limit * 10)
             rows = db.execute(
                 "SELECT username, latitude, longitude, timestamp_ms, report_type "
-                "FROM events ORDER BY timestamp_ms DESC LIMIT ?",
-                (limit * 10,),
+                "FROM events ORDER BY timestamp_ms DESC" + limit_sql,
+                limit_params,
             ).fetchall()
             for row in rows:
                 r = dict(row)
@@ -1343,11 +1497,206 @@ def api_encounters_schedule():
 # ---------------------------------------------------------------------------
 
 
+_HISTORICAL_CACHE_TTL = 120.0
+_historical_anomaly_cache: dict[str, Any] = {"data": None, "expires": 0.0}
+_privacy_leaderboard_cache: dict[str, Any] = {"data": None, "expires": 0.0}
+
+
+def _anomaly_detail(anomaly: dict[str, Any]) -> str:
+    """Human-readable one-line explanation for an anomaly record."""
+    details = anomaly.get("details", {})
+    kind = anomaly.get("type")
+    if kind == "time":
+        return (
+            f"Reported at {details.get('hour', '?'):02d}:00 — "
+            f"{details.get('z_score', 0):.1f}σ outside normal hours"
+        )
+    if kind == "location":
+        return (
+            f"{details.get('distance_km', 0):.1f} km from usual area "
+            f"(spread {details.get('geo_spread_km', 0):.1f} km)"
+        )
+    if kind == "frequency":
+        return (
+            f"{details.get('direction', 'shift')} on {details.get('date', '?')}: "
+            f"{details.get('event_count', 0)} vs baseline {details.get('baseline_mean', 0):.1f}/day"
+        )
+    return ""
+
+
+def _anchor_event_for_anomaly(
+    kind: str, details: dict[str, Any], events: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Return the event that triggered an anomaly (falls back to the latest)."""
+    if kind == "time" and details.get("timestamp_ms") is not None:
+        for ev in events:
+            if ev["timestamp_ms"] == details["timestamp_ms"]:
+                return ev
+    if kind == "location":
+        target_lat = details.get("latitude")
+        target_lon = details.get("longitude")
+        if target_lat is not None and target_lon is not None:
+            for ev in events:
+                if (
+                    abs(float(ev["latitude"]) - float(target_lat)) < 1e-6
+                    and abs(float(ev["longitude"]) - float(target_lon)) < 1e-6
+                ):
+                    return ev
+    if kind == "frequency" and details.get("date"):
+        target_date = details["date"]
+        for ev in reversed(events):
+            day = datetime.fromtimestamp(ev["timestamp_ms"] / 1000, tz=timezone.utc)
+            if day.strftime("%Y-%m-%d") == target_date:
+                return ev
+    return events[-1]
+
+
+def _compute_historical_anomalies(limit: int = 100) -> list[dict[str, Any]]:
+    """Score users in stored events for anomalies when the live feed is idle.
+
+    The streaming AnomalyFeed only populates while a collector is running.
+    For static/demo datasets we derive alerts from the historical events so
+    the dashboard still surfaces outliers.  Results are cached briefly.
+    """
+    now = time.time()
+    cached = _historical_anomaly_cache["data"]
+    if cached is not None and now < _historical_anomaly_cache["expires"]:
+        return cached[:limit]
+
+    from anomaly_detection import detect_anomalies
+
+    best: dict[tuple[str, str], dict[str, Any]] = {}
+    for region, db in get_all_dbs():
+        try:
+            limit_sql, limit_params = _db_limit(db, 150)
+            users = db.execute(
+                "SELECT username, COUNT(*) AS c FROM events "
+                "WHERE username != 'anonymous' GROUP BY username "
+                "HAVING COUNT(*) >= 8 ORDER BY COUNT(*) DESC" + limit_sql,
+                limit_params,
+            ).fetchall()
+            for user_row in users:
+                username = user_row["username"] if isinstance(user_row, dict) else user_row[0]
+                rows = db.execute(
+                    "SELECT username, latitude, longitude, timestamp_ms, report_type "
+                    "FROM events WHERE username = ? ORDER BY timestamp_ms",
+                    (username,),
+                ).fetchall()
+                events = [dict(r) for r in rows]
+                if len(events) < 8:
+                    continue
+                result = detect_anomalies(events)
+                for anom in result.get("anomalies", []):
+                    score = float(anom.get("score", 0) or 0)
+                    if score < 20:
+                        continue
+                    kind = anom.get("type", "unknown")
+                    details = anom.get("details", {})
+                    anchor = _anchor_event_for_anomaly(kind, details, events)
+                    lat = details.get("latitude", anchor["latitude"])
+                    lon = details.get("longitude", anchor["longitude"])
+                    ts_ms = details.get("timestamp_ms") or anchor["timestamp_ms"]
+                    record = {
+                        "username": username,
+                        "region": region,
+                        "anomaly_type": kind,
+                        "score": round(score, 2),
+                        "timestamp": datetime.fromtimestamp(
+                            ts_ms / 1000.0, tz=timezone.utc
+                        ).isoformat(),
+                        "geofence_name": None,
+                        "lat": float(lat) if lat is not None else None,
+                        "lon": float(lon) if lon is not None else None,
+                        "detail": _anomaly_detail(anom),
+                    }
+                    key = (username, kind)
+                    if key not in best or record["score"] > best[key]["score"]:
+                        best[key] = record
+        except Exception as e:
+            logger.debug("Historical anomaly scan failed for %s: %s", region, e)
+
+    ranked = sorted(best.values(), key=lambda a: a["score"], reverse=True)
+    _historical_anomaly_cache["data"] = ranked
+    _historical_anomaly_cache["expires"] = now + _HISTORICAL_CACHE_TTL
+    return ranked[:limit]
+
+
+def _compute_privacy_leaderboard(limit: int = 20) -> list[dict[str, Any]]:
+    """Compute privacy risk scores on demand for the top reporting users."""
+    now = time.time()
+    cached = _privacy_leaderboard_cache["data"]
+    if cached is not None and now < _privacy_leaderboard_cache["expires"]:
+        return cached[:limit]
+
+    from intel_routines import infer_routines
+    from privacy_score import compute_privacy_score
+
+    results: list[dict[str, Any]] = []
+    for region, db in get_all_dbs():
+        try:
+            limit_sql, limit_params = _db_limit(db, 60)
+            users = db.execute(
+                "SELECT username, COUNT(*) AS c FROM events "
+                "WHERE username != 'anonymous' GROUP BY username "
+                "HAVING COUNT(*) >= 8 ORDER BY COUNT(*) DESC" + limit_sql,
+                limit_params,
+            ).fetchall()
+            for user_row in users:
+                username = user_row["username"] if isinstance(user_row, dict) else user_row[0]
+                rows = db.execute(
+                    "SELECT latitude, longitude, timestamp_ms, report_type "
+                    "FROM events WHERE username = ? ORDER BY timestamp_ms",
+                    (username,),
+                ).fetchall()
+                events = [dict(r) for r in rows]
+                if len(events) < 8:
+                    continue
+                try:
+                    routines = infer_routines(events)
+                except Exception:
+                    routines = None
+                try:
+                    correlations = _sqlite_correlations(username, db)
+                except Exception:
+                    correlations = None
+                score = compute_privacy_score(
+                    events=events, routines=routines, correlations=correlations
+                )
+                results.append(
+                    {
+                        "username": username,
+                        "region": region,
+                        "overall_score": score["overall_score"],
+                        "risk_level": score["risk_level"],
+                        "sub_scores": score["sub_scores"],
+                        "event_count": len(events),
+                    }
+                )
+        except Exception as e:
+            logger.debug("Privacy leaderboard scan failed for %s: %s", region, e)
+
+    results.sort(key=lambda r: r["overall_score"], reverse=True)
+    _privacy_leaderboard_cache["data"] = results
+    _privacy_leaderboard_cache["expires"] = now + _HISTORICAL_CACHE_TTL
+    return results[:limit]
+
+
 @app.route("/api/anomalies")
 def api_anomalies():
     """Return recent anomaly alerts."""
     limit = min(request.args.get("limit", 100, type=int), 500)
-    anomalies = _anomaly_feed.get_recent(limit)
+    anomalies = list(_anomaly_feed.get_recent(limit))
+    if not app.config.get("TESTING"):
+        # Merge the streaming feed with the historical scan so the panel is
+        # populated even when the collector is idle or only just started.
+        seen = {(a.get("username"), a.get("anomaly_type")) for a in anomalies}
+        for item in _compute_historical_anomalies(limit):
+            key = (item.get("username"), item.get("anomaly_type"))
+            if key not in seen:
+                anomalies.append(item)
+                seen.add(key)
+        anomalies.sort(key=lambda a: a.get("score", 0), reverse=True)
+        anomalies = anomalies[:limit]
     return jsonify({"anomalies": anomalies, "count": len(anomalies)})
 
 
@@ -1366,12 +1715,26 @@ def api_report(username):
 
     fmt = request.args.get("format", "html")
     match = resolve_user_match(username)
-    db = match["db"] if match else get_db()
-    dossier = build_dossier(username, db)
-    if match:
-        dossier.setdefault("region", match["region"])
-        if dossier.get("report"):
-            dossier["report"].setdefault("region", match["region"])
+    if not match:
+        if fmt == "json":
+            return jsonify({"error": "User not found", "username": username}), 404
+        return Response(
+            f"<h1>User not found</h1><p>No events recorded for {html_lib.escape(username)}.</p>",
+            status=404,
+            mimetype="text/html",
+        )
+    db = match["db"]
+    include_narrative = request.args.get("narrative", "1") != "0"
+    dossier = build_dossier(username, db, include_narrative=include_narrative)
+    dossier.setdefault("region", match["region"])
+    if dossier.get("report"):
+        dossier["report"].setdefault("region", match["region"])
+    try:
+        from demo_data import is_demo_dataset
+
+        dossier["demo"] = is_demo_dataset(DATA_DIR)
+    except Exception:
+        dossier["demo"] = False
 
     if fmt == "json":
         return jsonify(dossier)
@@ -1478,9 +1841,10 @@ def api_fingerprint(username):
     all_events = []
     for region, db in get_all_dbs():
         try:
+            limit_sql, limit_params = _db_limit(db, limit)
             rows = db.execute(
-                "SELECT timestamp_ms FROM events WHERE username = ? LIMIT ?",
-                (username, limit),
+                "SELECT timestamp_ms FROM events WHERE username = ?" + limit_sql,
+                (username, *limit_params),
             ).fetchall()
             all_events.extend(dict(r) for r in rows)
         except Exception as e:
@@ -1501,9 +1865,10 @@ def api_fingerprint_matches(username):
     user_events = {}
     for region, db in get_all_dbs():
         try:
+            limit_sql, limit_params = _db_limit(db, limit)
             rows = db.execute(
-                "SELECT username, timestamp_ms FROM events ORDER BY timestamp_ms DESC LIMIT ?",
-                (limit,),
+                "SELECT username, timestamp_ms FROM events ORDER BY timestamp_ms DESC" + limit_sql,
+                limit_params,
             ).fetchall()
             for row in rows:
                 r = dict(row)
@@ -1544,4 +1909,9 @@ if __name__ == "__main__":
     # Warm stats cache in background so first request is fast
     threading.Thread(target=_warm_stats_cache, daemon=True).start()
     debug = os.getenv("FLASK_DEBUG", "").lower() in ("1", "true")
-    app.run(debug=debug, host="0.0.0.0", port=5000, threaded=True)
+    app.run(
+        debug=debug,
+        host=os.environ.get("WAZE_WEB_HOST", "127.0.0.1"),
+        port=5000,
+        threaded=True,
+    )

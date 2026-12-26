@@ -80,7 +80,7 @@ python-version = "3.10"
 testpaths = ["tests"]
 
 [tool.setuptools]
-py-modules = ["cli", "collector", "collector_europe", "collector_worldwide", "database", "database_oracle", "database_factory", "analysis", "intel_vectors", "intel_routines", "intel_cooccurrence", "intel_prediction", "intel_dossier", "intel_combined", "intel_pipeline", "waze_client", "grid", "trip_reconstruction", "privacy_score", "anomaly_detection", "velocity_tracker", "privacy_heatmap", "utils", "runtime_support", "ops_diagnostics", "briefing", "social_graph", "encounter_prediction", "report_generator", "geofence", "temporal_fingerprint", "repo_hygiene", "smoke_test", "user_lookup"]
+py-modules = ["analysis", "anomaly_detection", "briefing", "cli", "collector", "collector_europe", "collector_worldwide", "database", "database_factory", "database_oracle", "demo_data", "encounter_prediction", "geofence", "grid", "intel_combined", "intel_cooccurrence", "intel_dossier", "intel_pipeline", "intel_prediction", "intel_routines", "intel_vectors", "ops_diagnostics", "privacy_heatmap", "privacy_score", "repo_hygiene", "report_generator", "runtime_support", "smoke_test", "social_graph", "temporal_fingerprint", "trip_reconstruction", "user_lookup", "utils", "velocity_tracker", "waze_client"]
 include-package-data = true
 
 [tool.setuptools.packages.find]

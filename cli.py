@@ -70,7 +70,7 @@ def cli():
     pass
 
 
-from utils import load_config  # noqa: E402
+from utils import DEFAULT_WEB_HOST, load_config  # noqa: E402
 
 
 def get_db(region=None):
@@ -735,7 +735,11 @@ class CLIWorldwideCollector:
             from web.app import app
 
             app.run(
-                host="0.0.0.0", port=self.web_port, debug=False, threaded=True, use_reloader=False
+                host=DEFAULT_WEB_HOST,
+                port=self.web_port,
+                debug=False,
+                threaded=True,
+                use_reloader=False,
             )
 
         web_thread = threading.Thread(target=run_flask, daemon=True)
@@ -2035,21 +2039,102 @@ def daily(days, show_all):
 @cli.command()
 @click.option("--port", "-p", default=5000, help="Port to run the web UI on (default: 5000)")
 @click.option("--auto-port", is_flag=True, help="Find a free port starting at --port")
-def web(port, auto_port):
+@click.option(
+    "--host",
+    default=DEFAULT_WEB_HOST,
+    show_default=True,
+    help="Interface to bind (use 0.0.0.0 to expose the dashboard on your network)",
+)
+def web(port, auto_port, host):
     """Start the web visualization UI only (no collection).
 
     Use this to view collected data without running the collector.
+    Binds to localhost by default; pass --host 0.0.0.0 to expose it.
     """
     resolved_port = resolve_web_port(port, auto_port)
     if auto_port and resolved_port != port:
         click.echo(f"Port {port} is busy, using {resolved_port} instead")
-    click.echo(f"Starting web UI at http://localhost:{resolved_port}")
+    click.echo(f"Starting web UI at http://{host}:{resolved_port}")
     click.echo("Press Ctrl+C to stop")
 
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "web"))
     from web.app import app
 
-    app.run(host="0.0.0.0", port=resolved_port, debug=False, threaded=True)
+    app.run(host=host, port=resolved_port, debug=False, threaded=True)
+
+
+@cli.command()
+@click.option("--days", default=14, show_default=True, help="Days of history to generate")
+@click.option("--seed", default=1337, show_default=True, help="Seed for reproducible data")
+@click.option("--port", "-p", default=5000, help="Port to run the web UI on")
+@click.option("--auto-port", is_flag=True, help="Find a free port starting at --port")
+@click.option("--no-web", is_flag=True, help="Only seed the databases, do not start the web UI")
+@click.option("--clear", is_flag=True, help="Remove the demo databases and exit")
+@click.option("--force", is_flag=True, help="Overwrite existing collected data in data/")
+@click.option("--host", default=DEFAULT_WEB_HOST, show_default=True, help="Interface to bind")
+def demo(days, seed, port, auto_port, no_web, clear, force, host):
+    """Seed a realistic synthetic dataset and launch the dashboard.
+
+    Works offline when the Waze API is rate-limited or blocked. Generates
+    commuters, night-owl reporters, travellers and carpooling pairs across
+    27 cities on five continents so every analysis module has real signal.
+    """
+    from demo_data import clear_demo_databases, is_demo_dataset, seed_demo_databases
+
+    data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+
+    if clear:
+        if not is_demo_dataset(data_dir) and not force:
+            click.echo(
+                "Refusing to delete data/ because it does not look like a demo dataset. "
+                "Use --force to delete it anyway."
+            )
+            raise SystemExit(1)
+        removed = clear_demo_databases(data_dir)
+        click.echo(f"Removed {len(removed)} demo data file(s).")
+        return
+
+    has_existing = any(
+        os.path.exists(os.path.join(data_dir, name))
+        for name in (
+            "waze_europe.db",
+            "waze_americas.db",
+            "waze_asia.db",
+            "waze_oceania.db",
+            "waze_africa.db",
+        )
+    )
+    if has_existing and not is_demo_dataset(data_dir) and not force:
+        click.echo(
+            "Refusing to overwrite collected data in data/. "
+            "Use --force to replace it with a demo dataset."
+        )
+        raise SystemExit(1)
+
+    summary = seed_demo_databases(data_dir, seed=seed, days=days, reset=True)
+    click.echo(
+        f"Seeded {summary['total_events']:,} events from {summary['total_users']} users "
+        f"over {days} days (seed {seed}) into {data_dir}"
+    )
+    for region, stats in summary["regions"].items():
+        click.echo(f"  {region.upper():10} {stats['events']:>7,} events  {stats['users']:>4} users")
+    by_type = ", ".join(f"{t} {c:,}" for t, c in summary["by_type"].items())
+    click.echo(f"  Types: {by_type}")
+
+    if no_web:
+        click.echo("Run 'waze web' to open the dashboard.")
+        return
+
+    resolved_port = resolve_web_port(port, auto_port)
+    if auto_port and resolved_port != port:
+        click.echo(f"Port {port} is busy, using {resolved_port} instead")
+    click.echo(f"Starting web UI at http://{host}:{resolved_port}")
+    click.echo("Press Ctrl+C to stop")
+
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "web"))
+    from web.app import app
+
+    app.run(host=host, port=resolved_port, debug=False, threaded=True)
 
 
 @cli.command()

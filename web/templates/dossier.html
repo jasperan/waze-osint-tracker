@@ -56,6 +56,8 @@
     font-family: 'IBM Plex Mono', monospace;
   }
 
+  .demo-flag { color: #e8a817; border: 1px solid rgba(232,168,23,0.4); border-radius: 999px; padding: 1px 8px; font-size: 0.65rem; letter-spacing: 0.08em; }
+
   /* Stat grid */
   .stat-grid {
     display: grid;
@@ -211,7 +213,7 @@
   <div class="header">
     <div class="label">OSINT Intelligence Dossier</div>
     <h1>{{ dossier.username }}</h1>
-    <div class="meta">Generated {{ dossier.generated_at }} | {{ dossier.total_events }} events collected</div>
+    <div class="meta">Generated {{ (dossier.generated_at or '')[:16] | replace('T', ' ') }} UTC | {{ dossier.total_events }} events collected{% if dossier.demo %} | <span class="demo-flag">SYNTHETIC DEMO DATA</span>{% endif %}</div>
   </div>
 
   <!-- Stat grid -->
@@ -244,13 +246,15 @@
     {% if dossier.privacy_score %}
     {% set ps = dossier.privacy_score %}
     {% set score = ps.overall_score | default(0) %}
+    {% set risk = (ps.risk_level | default('')) | upper %}
+    {% if not risk %}{% set risk = 'LOW' if score <= 25 else 'MODERATE' if score <= 50 else 'HIGH' if score <= 75 else 'CRITICAL' %}{% endif %}
     <div class="score-display">
-      <div class="score-big {% if score < 30 %}score-low{% elif score < 70 %}score-med{% else %}score-high{% endif %}">
+      <div class="score-big {% if risk == 'LOW' %}score-low{% elif risk == 'MODERATE' %}score-med{% else %}score-high{% endif %}">
         {{ score | round | int }}
       </div>
       <div class="score-label">
         out of 100<br>
-        {% if score < 30 %}LOW RISK{% elif score < 70 %}MODERATE RISK{% else %}HIGH RISK{% endif %}
+        {{ risk }} RISK
       </div>
     </div>
     {% if ps.sub_scores %}

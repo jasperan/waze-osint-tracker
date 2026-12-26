@@ -52,6 +52,21 @@ def fingerprint_similarity(fp_a, fp_b):
     return dot / (mag_a * mag_b)
 
 
+def build_user_fingerprints(events, min_events=8):
+    """Group events by username and build a 168-bin fingerprint per user."""
+    by_user = {}
+    for event in events:
+        username = event.get("username")
+        if not username or username == "anonymous":
+            continue
+        by_user.setdefault(username, []).append(event)
+    return {
+        username: build_fingerprint(user_events)
+        for username, user_events in by_user.items()
+        if len(user_events) >= min_events
+    }
+
+
 def find_rhythm_matches(target_user, all_fingerprints, threshold=0.85):
     """Find users whose temporal fingerprint is similar to target_user.
 

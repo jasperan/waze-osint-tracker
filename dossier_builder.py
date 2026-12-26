@@ -96,7 +96,7 @@ def _build_ai_profile(
     }
 
 
-def build_dossier(username: str, db) -> dict[str, Any]:
+def build_dossier(username: str, db, include_narrative: bool = True) -> dict[str, Any]:
     """Build a complete intelligence dossier for username from db.
 
     Calls each intel module with try/except so partial failures
@@ -131,11 +131,35 @@ def build_dossier(username: str, db) -> dict[str, Any]:
         logger.warning("Report generation failed: %s", e)
         dossier["report"] = None
 
-    # 2. Privacy score
+    # 2. Privacy score (with rhythm-based identity linkage)
     try:
         from privacy_score import compute_privacy_score
 
-        dossier["privacy_score"] = compute_privacy_score(events=events, routines=routines)
+        correlations = None
+        try:
+            from temporal_fingerprint import build_user_fingerprints, find_rhythm_matches
+
+            all_rows = db.execute(
+                "SELECT username, timestamp_ms FROM events WHERE username != 'anonymous'"
+            ).fetchall()
+            fingerprints = build_user_fingerprints([dict(r) for r in all_rows])
+            if username in fingerprints:
+                matches = find_rhythm_matches(username, fingerprints, threshold=0.80)
+                correlations = [
+                    {
+                        "user_a": username,
+                        "user_b": match["username"],
+                        "combined_score": round(match["similarity"], 4),
+                        "correlation_type": "SIMILAR_ROUTINE",
+                    }
+                    for match in matches[:10]
+                ]
+        except Exception as e:
+            logger.debug("Rhythm correlation failed: %s", e)
+
+        dossier["privacy_score"] = compute_privacy_score(
+            events=events, routines=routines, correlations=correlations
+        )
     except Exception as e:
         logger.warning("Privacy score failed: %s", e)
         dossier["privacy_score"] = None
@@ -154,7 +178,15 @@ def build_dossier(username: str, db) -> dict[str, Any]:
     try:
         from social_graph import build_social_graph, detect_communities
 
-        graph = build_social_graph(events)
+        # Co-occurrence needs other reporters: build over the whole database.
+        try:
+            all_rows = db.execute(
+                "SELECT username, latitude, longitude, timestamp_ms, report_type FROM events"
+            ).fetchall()
+            graph_events = [dict(r) for r in all_rows]
+        except Exception:
+            graph_events = events
+        graph = build_social_graph(graph_events)
         communities = detect_communities(graph)
         user_edges = [
             e
@@ -190,15 +222,16 @@ def build_dossier(username: str, db) -> dict[str, Any]:
         dossier["anomalies"] = None
 
     # 7. AI narrative (Ollama, graceful fallback)
-    try:
-        from intel_dossier import generate_dossier as gen_ai_dossier
+    dossier["ai_narrative"] = None
+    if include_narrative:
+        try:
+            from intel_dossier import generate_dossier as gen_ai_dossier
 
-        dossier["ai_narrative"] = gen_ai_dossier(
-            _build_ai_profile(username, events, dossier, routines)
-        )
-    except Exception as e:
-        logger.warning("AI narrative failed: %s", e)
-        dossier["ai_narrative"] = None
+            dossier["ai_narrative"] = gen_ai_dossier(
+                _build_ai_profile(username, events, dossier, routines)
+            )
+        except Exception as e:
+            logger.warning("AI narrative failed: %s", e)
 
     return dossier
 

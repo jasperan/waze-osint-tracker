@@ -54,13 +54,28 @@ def build_social_graph(
     # Determine max co-count for relationship classification
     max_co_count = max((c["co_count"] for c in cooccurrences), default=0)
 
+    # Rhythm similarity (temporal fingerprint cosine) is the available
+    # "vector" signal when no embeddings are stored; without it the combined
+    # score can never exceed 0.4 and every edge collapses to WEAK_MATCH.
+    fingerprints = {}
+    try:
+        from temporal_fingerprint import build_user_fingerprints, fingerprint_similarity
+
+        fingerprints = build_user_fingerprints(events)
+    except Exception:
+        fingerprint_similarity = None  # type: ignore[assignment]
+
     # Build edges
     edges = []
     for co in cooccurrences:
-        # We don't have vector similarity here, so pass 0.0 and let
-        # classify_relationship work from the graph signal alone.
+        similarity = 0.0
+        if fingerprint_similarity is not None:
+            fp_a = fingerprints.get(co["user_a"])
+            fp_b = fingerprints.get(co["user_b"])
+            if fp_a is not None and fp_b is not None:
+                similarity = fingerprint_similarity(fp_a, fp_b)
         relationship = classify_relationship(
-            vector_similarity=0.0,
+            vector_similarity=similarity,
             graph_co_count=co["co_count"],
             max_co_count=max_co_count,
         )

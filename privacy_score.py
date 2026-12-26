@@ -419,10 +419,10 @@ def compute_privacy_score(
     overall = sum(sub_scores[k] * WEIGHTS[k] for k in WEIGHTS)
     overall = round(min(overall, 100), 2)
 
-    # Risk level
-    risk_level = "LOW"
-    for low, high, level in RISK_LEVELS:
-        if low <= overall <= high:
+    # Risk level (upper-bound bands so fractional scores never fall through)
+    risk_level = "CRITICAL"
+    for _low, high, level in RISK_LEVELS:
+        if overall <= high:
             risk_level = level
             break
 

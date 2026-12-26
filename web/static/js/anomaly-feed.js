@@ -24,10 +24,10 @@ window.WazeDash.anomalyFeed = (function () {
 
     function typeIcon(anomalyType) {
         switch (anomalyType) {
-            case 'time': return '\u23F0';       // alarm clock
-            case 'location': return '\uD83D\uDCCD'; // pin
-            case 'frequency': return '\uD83D\uDCC8'; // chart increasing
-            default: return '\u26A0';           // warning
+            case 'time': return 'TIME';
+            case 'location': return 'LOC';
+            case 'frequency': return 'FREQ';
+            default: return 'ANOM';
         }
     }
 
@@ -35,7 +35,11 @@ window.WazeDash.anomalyFeed = (function () {
         if (!ts) return '--';
         try {
             var d = new Date(ts);
-            return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            var now = new Date();
+            var sameYear = d.getUTCFullYear() === now.getUTCFullYear();
+            var datePart = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+            var timePart = String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+            return (sameYear ? datePart : d.getUTCFullYear() + ' ' + datePart) + ' ' + timePart + 'Z';
         } catch (_) {
             return ts;
         }
@@ -46,14 +50,22 @@ window.WazeDash.anomalyFeed = (function () {
         var gfBadge = alert.geofence_name
             ? '<span class="anomaly-geofence">' + escapeHTML(alert.geofence_name) + '</span>'
             : '';
+        var detail = alert.detail
+            ? '<div class="anomaly-detail">' + escapeHTML(alert.detail) + '</div>'
+            : '';
         return (
-            '<div class="anomaly-card severity-' + sev + '">' +
+            '<div class="anomaly-card severity-' + sev + '" data-username="' + escapeHTML(alert.username || '') + '" title="Open subject profile">' +
                 '<span class="anomaly-score ' + sev + '">' + Math.round(alert.score) + '</span>' +
-                '<span style="font-size:0.85rem">' + typeIcon(alert.anomaly_type) + '</span>' +
-                '<span class="anomaly-user">' + escapeHTML(alert.username || 'unknown') + '</span>' +
-                '<span class="anomaly-type">' + escapeHTML(alert.anomaly_type || '') + '</span>' +
-                gfBadge +
-                '<span class="anomaly-time">' + formatTime(alert.timestamp) + '</span>' +
+                '<div class="anomaly-main">' +
+                    '<div class="anomaly-line">' +
+                        '<span class="anomaly-icon">' + typeIcon(alert.anomaly_type) + '</span>' +
+                        '<span class="anomaly-user">' + escapeHTML(alert.username || 'unknown') + '</span>' +
+                        '<span class="anomaly-type">' + escapeHTML(alert.anomaly_type || '') + '</span>' +
+                        gfBadge +
+                        '<span class="anomaly-time">' + formatTime(alert.timestamp) + '</span>' +
+                    '</div>' +
+                    detail +
+                '</div>' +
             '</div>'
         );
     }
@@ -68,9 +80,9 @@ window.WazeDash.anomalyFeed = (function () {
     function renderAll() {
         var container = document.getElementById(_containerId);
         if (!container) return;
-        // Reverse chronological
+        // API returns alerts sorted by score descending; keep that order.
         var html = '';
-        for (var i = _alerts.length - 1; i >= 0; i--) {
+        for (var i = 0; i < _alerts.length; i++) {
             html += renderCard(_alerts[i]);
         }
         container.innerHTML = html;
@@ -109,7 +121,8 @@ window.WazeDash.anomalyFeed = (function () {
         if (window._sseSource && window._sseSource.readyState !== 2) {
             _sseSource = window._sseSource;
         } else {
-            _sseSource = new EventSource('/api/events/stream');
+            _sseSource = new EventSource('/api/stream');
+            window._sseSource = _sseSource;
         }
 
         _sseSource.addEventListener('message', function (e) {
@@ -125,7 +138,7 @@ window.WazeDash.anomalyFeed = (function () {
     // ---- fetch initial data ----
 
     function fetchInitial() {
-        fetch('/api/anomalies?limit=100')
+        fetch('/api/anomalies?limit=60')
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (data && data.anomalies && data.anomalies.length) {
@@ -143,11 +156,23 @@ window.WazeDash.anomalyFeed = (function () {
 
     // ---- public API ----
 
+    function bindCardClicks(container) {
+        if (!container || container._anomalyClickBound) return;
+        container._anomalyClickBound = true;
+        container.addEventListener('click', function (ev) {
+            var card = ev.target.closest ? ev.target.closest('.anomaly-card') : null;
+            if (card && card.dataset.username && typeof openInvestigation === 'function') {
+                openInvestigation(card.dataset.username);
+            }
+        });
+    }
+
     function init(containerId) {
         _containerId = containerId;
         _alerts = [];
         _totalCount = 0;
         _scoreSum = 0;
+        bindCardClicks(document.getElementById(containerId));
         fetchInitial();
         connectSSE();
     }

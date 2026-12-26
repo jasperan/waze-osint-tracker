@@ -8,10 +8,19 @@ def _limit_clause(db, limit: int) -> tuple[str, tuple[int, ...]]:
     return " LIMIT ?", (limit,)
 
 
+def _row_first(row) -> Any:
+    """Read the first column from a sqlite3.Row or an Oracle dict row."""
+    if row is None:
+        return 0
+    if isinstance(row, dict):
+        return next(iter(row.values()), 0)
+    return row[0]
+
+
 def get_stats(db) -> Dict[str, Any]:
     """Get summary statistics from the database."""
-    total = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
-    unique_users = db.execute("SELECT COUNT(DISTINCT username) FROM events").fetchone()[0]
+    total = _row_first(db.execute("SELECT COUNT(*) FROM events").fetchone())
+    unique_users = _row_first(db.execute("SELECT COUNT(DISTINCT username) FROM events").fetchone())
 
     # By type
     type_rows = db.execute(
