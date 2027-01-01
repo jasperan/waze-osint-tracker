@@ -3114,7 +3114,16 @@ def _batch_privacy_scores(db, config, min_events):
 @click.option(
     "--output", "-o", default=None, help="Output file path (default: <username>_dossier.html)"
 )
-def dossier(username, output):
+@click.option(
+    "--narrative-provider",
+    type=click.Choice(["ollama", "muse-glimmer"]),
+    default="ollama",
+    show_default=True,
+    help="Backend for the optional AI narrative",
+)
+@click.option("--narrative-model", default=None, help="Model name for the AI narrative backend")
+@click.option("--narrative-url", default=None, help="Base URL for the AI narrative backend")
+def dossier(username, output, narrative_provider, narrative_model, narrative_url):
     """Generate a comprehensive OSINT dossier for a user."""
     from dossier_builder import build_dossier, render_dossier_html
 
@@ -3125,7 +3134,13 @@ def dossier(username, output):
         db = get_db()
 
     console.print(f"[info]Building dossier for {username}...[/info]")
-    data = build_dossier(username, db)
+    data = build_dossier(
+        username,
+        db,
+        narrative_provider=narrative_provider,
+        narrative_model=narrative_model,
+        narrative_base_url=narrative_url,
+    )
 
     html = render_dossier_html(data)
     safe_name = "".join(c for c in username if c.isalnum() or c in "-_.")

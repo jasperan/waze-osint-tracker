@@ -2,7 +2,8 @@
 """LLM dossier generation module.
 
 Generates natural-language intelligence dossiers from structured analysis data
-using Qwen3.5 via Ollama.
+using Qwen3.5 via Ollama (default) or Muse-Glimmer via its OpenAI-compatible
+endpoint.
 """
 
 import logging
@@ -15,6 +16,14 @@ logger = logging.getLogger(__name__)
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 DEFAULT_MODEL = "qwen3.5:35b-a3b"
+
+MUSE_GLIMMER_PROVIDER = "muse-glimmer"
+MUSE_GLIMMER_BASE_URL = "http://127.0.0.1:8020/v1"
+MUSE_GLIMMER_MODEL = "muse-glimmer"
+MUSE_GLIMMER_TIMEOUT = 600
+MUSE_GLIMMER_MAX_TOKENS = 4096
+MUSE_GLIMMER_REASONING_EFFORT = "low"
+NARRATIVE_PROVIDERS = ("ollama", MUSE_GLIMMER_PROVIDER)
 
 
 def build_dossier_prompt(profile: Dict) -> str:
@@ -162,27 +171,124 @@ def parse_dossier_response(raw: str) -> str:
     return cleaned.strip()
 
 
+def _generate_muse_glimmer(
+    prompt: str,
+    username: object,
+    model: str,
+    base_url: str,
+    timeout: float,
+    max_tokens: int,
+    reasoning_effort: str,
+) -> Optional[str]:
+    """Call a Muse-Glimmer OpenAI-compatible chat endpoint for the final answer."""
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "reasoning_effort": reasoning_effort,
+        "stream": False,
+    }
+
+    try:
+        resp = requests.post(url, json=payload, timeout=timeout)
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.RequestException as exc:
+        logger.error("Muse-Glimmer request failed: %s", exc)
+        return None
+    except (KeyError, ValueError) as exc:
+        logger.error("Failed to parse Muse-Glimmer response: %s", exc)
+        return None
+
+    if not isinstance(data, dict):
+        logger.error("Unexpected Muse-Glimmer response for user %s", username)
+        return None
+
+    choices = data.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices else {}
+    if not isinstance(choice, dict):
+        choice = {}
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        message = {}
+    raw_content = message.get("content")
+    if not isinstance(raw_content, str) or not raw_content:
+        finish_reason = choice.get("finish_reason")
+        if finish_reason == "length":
+            logger.error(
+                "Muse-Glimmer returned no final answer for user %s: thinking used the "
+                "%d-token budget (finish_reason=length); raise max_tokens or lower "
+                "reasoning_effort",
+                username,
+                max_tokens,
+            )
+        else:
+            logger.error(
+                "Muse-Glimmer returned an empty answer for user %s (finish_reason=%s)",
+                username,
+                finish_reason,
+            )
+        return None
+
+    cleaned = parse_dossier_response(raw_content)
+    if not cleaned:
+        logger.error("Muse-Glimmer returned no dossier text for user %s", username)
+        return None
+    return cleaned
+
+
 def generate_dossier(
     profile: Dict,
-    model: str = DEFAULT_MODEL,
+    model: Optional[str] = None,
     ollama_url: str = OLLAMA_URL,
+    provider: str = "ollama",
+    base_url: Optional[str] = None,
+    timeout: Optional[float] = None,
+    max_tokens: Optional[int] = None,
+    reasoning_effort: Optional[str] = None,
 ) -> Optional[str]:
-    """Generate an intelligence dossier for a user profile via Ollama.
+    """Generate an intelligence dossier for a user profile.
 
-    Calls Ollama /api/chat with think=False, temperature=0.3, stream=False.
+    With ``provider="ollama"`` (the default), calls Ollama /api/chat with
+    think=False, temperature=0.3, stream=False. With
+    ``provider="muse-glimmer"``, calls the Muse-Glimmer OpenAI-compatible
+    /chat/completions endpoint and uses only the final ``content`` answer
+    (thinking arrives separately in ``reasoning_content``).
 
     Args:
         profile: User intelligence profile dict (see build_dossier_prompt).
-        model: Ollama model name to use.
-        ollama_url: Ollama API endpoint URL.
+        model: Model name to use; defaults to the provider's model.
+        ollama_url: Ollama API endpoint URL (``ollama`` provider only).
+        provider: ``"ollama"`` or ``"muse-glimmer"``.
+        base_url: OpenAI-compatible base URL (``muse-glimmer`` provider only).
+        timeout: Request timeout in seconds (``muse-glimmer`` provider only).
+        max_tokens: Answer token budget (``muse-glimmer`` provider only).
+        reasoning_effort: Reasoning effort level (``muse-glimmer`` provider only).
 
     Returns:
         Cleaned dossier text, or None on failure.
     """
     prompt = build_dossier_prompt(profile)
+    username = profile.get("username")
+
+    if provider == MUSE_GLIMMER_PROVIDER:
+        return _generate_muse_glimmer(
+            prompt,
+            username=username,
+            model=model or MUSE_GLIMMER_MODEL,
+            base_url=base_url or MUSE_GLIMMER_BASE_URL,
+            timeout=MUSE_GLIMMER_TIMEOUT if timeout is None else timeout,
+            max_tokens=MUSE_GLIMMER_MAX_TOKENS if max_tokens is None else max_tokens,
+            reasoning_effort=reasoning_effort or MUSE_GLIMMER_REASONING_EFFORT,
+        )
+
+    if provider != "ollama":
+        logger.error("Unknown narrative provider: %s", provider)
+        return None
 
     payload = {
-        "model": model,
+        "model": model or DEFAULT_MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "think": False,
         "stream": False,
@@ -197,7 +303,7 @@ def generate_dossier(
         data = resp.json()
         raw_content = data.get("message", {}).get("content", "")
         if not raw_content:
-            logger.warning("Empty response from Ollama for user %s", profile.get("username"))
+            logger.warning("Empty response from Ollama for user %s", username)
             return None
         return parse_dossier_response(raw_content)
     except requests.RequestException as exc:

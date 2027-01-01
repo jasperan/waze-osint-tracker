@@ -466,7 +466,7 @@
     {% if dossier.ai_narrative %}
     <div class="narrative">{{ dossier.ai_narrative.narrative | default(dossier.ai_narrative) }}</div>
     {% else %}
-    <div class="unavailable">AI narrative unavailable. Ollama not running.</div>
+    <div class="unavailable">AI narrative unavailable. Ollama not running or the configured narrative endpoint returned no answer.</div>
     {% endif %}
   </div>
 

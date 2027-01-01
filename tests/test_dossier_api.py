@@ -75,3 +75,21 @@ def test_dossier_unknown_user(app_client):
     assert resp.status_code == 404
     data = json.loads(resp.data)
     assert data["error"] == "User not found"
+
+
+def test_dossier_api_passes_narrative_provider(app_client):
+    from unittest.mock import patch
+
+    with patch("intel_dossier.generate_dossier", return_value="Synthetic narrative") as mock_gen:
+        resp = app_client.get(
+            "/api/report/dossierapi?format=json&narrative_provider=muse-glimmer"
+            "&narrative_model=muse-glimmer&narrative_url=http://127.0.0.1:8020/v1"
+        )
+    assert resp.status_code == 200
+    data = json.loads(resp.data)
+    assert data["ai_narrative"] == "Synthetic narrative"
+    assert mock_gen.call_args.kwargs == {
+        "provider": "muse-glimmer",
+        "model": "muse-glimmer",
+        "base_url": "http://127.0.0.1:8020/v1",
+    }

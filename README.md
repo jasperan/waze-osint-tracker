@@ -216,6 +216,22 @@ waze dossier <username> --output report.html
 # GET http://localhost:5000/api/report/<username>?format=json
 ```
 
+The AI narrative is optional: if the endpoint is unreachable or returns no final answer, the dossier still renders and marks the narrative unavailable.
+
+The default narrative model is `qwen3.5:35b-a3b` through Ollama. Muse-Glimmer is available as a preconfigured, non-default option. It is text-only, needs no API key, and needs its own OpenAI-compatible server (ExLlamaV3 through TabbyAPI, about 8.7 GB of free GPU memory); it is not an Ollama model. Start that server on `127.0.0.1` with `--served-model-name muse-glimmer --port 8020 --disable-auth true --max-seq-len 32768` (the model page's sample command leaves login on and uses another port and model name, which returns 401). See the [model page](https://huggingface.co/oracomputing/Muse-Glimmer-1.5-30B-Ora-1.9bpw-OR). The option defaults to `http://127.0.0.1:8020/v1`, model `muse-glimmer`, a 600 s timeout, `max_tokens` 4096 and `reasoning_effort: "low"`.
+
+```bash
+# Use Muse-Glimmer for the dossier narrative
+waze dossier <username> --narrative-provider muse-glimmer --output report.html
+
+# Point it at another OpenAI-compatible URL or model
+waze dossier <username> --narrative-provider muse-glimmer \
+  --narrative-url http://127.0.0.1:8020/v1 --narrative-model muse-glimmer
+
+# Or via API
+# GET http://localhost:5000/api/report/<username>?narrative_provider=muse-glimmer
+```
+
 ![OSINT Dossier Report](img/web-dossier-report.png)
 
 ### New API Endpoints
