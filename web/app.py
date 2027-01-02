@@ -1725,7 +1725,17 @@ def api_report(username):
         )
     db = match["db"]
     include_narrative = request.args.get("narrative", "1") != "0"
-    dossier = build_dossier(username, db, include_narrative=include_narrative)
+    narrative_provider = request.args.get("narrative_provider") or None
+    narrative_model = request.args.get("narrative_model") or None
+    narrative_url = request.args.get("narrative_url") or None
+    dossier = build_dossier(
+        username,
+        db,
+        include_narrative=include_narrative,
+        narrative_provider=narrative_provider,
+        narrative_model=narrative_model,
+        narrative_base_url=narrative_url,
+    )
     dossier.setdefault("region", match["region"])
     if dossier.get("report"):
         dossier["report"].setdefault("region", match["region"])

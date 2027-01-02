@@ -76,6 +76,36 @@ def test_build_dossier_empty_events(empty_db):
     assert result["total_events"] == 0
 
 
+def test_build_dossier_default_narrative_uses_provider_defaults(db_with_events):
+    from dossier_builder import build_dossier
+
+    with patch("intel_dossier.generate_dossier", return_value="Synthetic narrative") as mock_gen:
+        result = build_dossier("dossieruser", db_with_events)
+
+    assert result["ai_narrative"] == "Synthetic narrative"
+    assert mock_gen.call_args.kwargs == {}
+
+
+def test_build_dossier_passes_narrative_provider_options(db_with_events):
+    from dossier_builder import build_dossier
+
+    with patch("intel_dossier.generate_dossier", return_value="Muse narrative") as mock_gen:
+        result = build_dossier(
+            "dossieruser",
+            db_with_events,
+            narrative_provider="muse-glimmer",
+            narrative_model="muse-glimmer",
+            narrative_base_url="http://127.0.0.1:8020/v1",
+        )
+
+    assert result["ai_narrative"] == "Muse narrative"
+    assert mock_gen.call_args.kwargs == {
+        "provider": "muse-glimmer",
+        "model": "muse-glimmer",
+        "base_url": "http://127.0.0.1:8020/v1",
+    }
+
+
 def test_report_section_failure(db_with_events):
     from dossier_builder import build_dossier
 

@@ -96,11 +96,19 @@ def _build_ai_profile(
     }
 
 
-def build_dossier(username: str, db, include_narrative: bool = True) -> dict[str, Any]:
+def build_dossier(
+    username: str,
+    db,
+    include_narrative: bool = True,
+    narrative_provider: str | None = None,
+    narrative_model: str | None = None,
+    narrative_base_url: str | None = None,
+) -> dict[str, Any]:
     """Build a complete intelligence dossier for username from db.
 
     Calls each intel module with try/except so partial failures
     don't break the whole report. Returns a dict with all sections.
+    The optional narrative uses Ollama unless another provider is passed.
     """
     rows = db.execute(
         "SELECT * FROM events WHERE username = ? ORDER BY timestamp_ms DESC",
@@ -221,14 +229,22 @@ def build_dossier(username: str, db, include_narrative: bool = True) -> dict[str
         logger.warning("Anomaly detection failed: %s", e)
         dossier["anomalies"] = None
 
-    # 7. AI narrative (Ollama, graceful fallback)
+    # 7. AI narrative (Ollama by default, graceful fallback)
     dossier["ai_narrative"] = None
     if include_narrative:
         try:
             from intel_dossier import generate_dossier as gen_ai_dossier
 
+            narrative_options: dict[str, Any] = {}
+            if narrative_provider:
+                narrative_options["provider"] = narrative_provider
+            if narrative_model:
+                narrative_options["model"] = narrative_model
+            if narrative_base_url:
+                narrative_options["base_url"] = narrative_base_url
             dossier["ai_narrative"] = gen_ai_dossier(
-                _build_ai_profile(username, events, dossier, routines)
+                _build_ai_profile(username, events, dossier, routines),
+                **narrative_options,
             )
         except Exception as e:
             logger.warning("AI narrative failed: %s", e)
